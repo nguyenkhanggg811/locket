@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Locket Gold Studio</title>
+  <style>
+    :root {
+      --bg-1: #071324;
+      --bg-2: #0d2238;
+      --card: rgba(255, 255, 255, 0.065);
+      --card-border: rgba(255, 255, 255, 0.13);
+      --text: #f8fafc;
+      --muted: #9fb3c8;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --pink: #f472b6;
+      --green: #34d399;
+      --xmas-red: #ef4444;
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 8%, rgba(239, 68, 68, 0.18), transparent 40%),
+        radial-gradient(circle at 86% 14%, rgba(251, 191, 36, 0.17), transparent 44%),
+        radial-gradient(circle at 50% 92%, rgba(56, 189, 248, 0.16), transparent 52%),
+        linear-gradient(165deg, var(--bg-1), var(--bg-2));
+      padding: 18px 14px 96px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    .snow-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+    .flake {
+      position: absolute; top: -12px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
+      animation-name: snowFall, snowSway;
+      animation-timing-function: linear, ease-in-out;
+      animation-iteration-count: infinite, infinite;
+    }
+    @keyframes snowFall { 0% { top: -12px; } 100% { top: 105vh; } }
+    @keyframes snowSway { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(16px); } }
+
+    .container { max-width: 540px; margin: 0 auto; position: relative; z-index: 5; }
+
+    .brand {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(239,68,68,0.14), rgba(255,255,255,0.04));
+      border: 1px solid rgba(251, 191, 36, 0.28); backdrop-filter: blur(14px); margin-bottom: 14px;
+    }
+    .brand-left { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 48px; height: 48px; border-radius: 16px;
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+      color: #111827; display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 900; flex-shrink: 0;
+    }
+    .brand-title { font-size: 18px; font-weight: 800; }
+    .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .pill-live {
+      background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #fde68a; font-size: 11px; font-weight: 800;
+      padding: 6px 10px; border-radius: 999px; white-space: nowrap;
+    }
+
+    .nav {
+      display: grid; grid-template-columns: 1fr 1fr 0.72fr; gap: 6px;
+      padding: 6px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid var(--card-border); margin-bottom: 16px;
+    }
+    .nav-btn {
+      border: none; background: transparent; color: var(--muted);
+      padding: 10px 6px; border-radius: 13px; font-size: 12.5px;
+      font-weight: 700; cursor: pointer; transition: all 0.2s ease; white-space: nowrap;
+    }
+    .nav-btn.active { background: linear-gradient(135deg, #fbbf24, #ef4444); color: #fff; }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: var(--radius); padding: 16px;
+      backdrop-filter: blur(14px); margin-bottom: 14px;
+    }
+
+    .trial-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: rgba(251, 191, 36, 0.26); }
+    .trial-tag {
+      display: inline-block; font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+      color: #fde68a; background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(251, 191, 36, 0.35); padding: 3px 8px; border-radius: 999px; margin-bottom: 6px;
+    }
+    .trial-h { font-size: 15px; font-weight: 800; }
+    .trial-p { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+    .btn-trial {
+      border: 1px solid rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.16);
+      color: #fef3c7; padding: 11px 15px; border-radius: 14px; font-weight: 800; font-size: 13px; white-space: nowrap; cursor: pointer;
+    }
+
+    .plans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .plan-card {
+      border-radius: var(--radius); padding: 18px 14px 15px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
+      border: 1px solid var(--card-border); display: flex; flex-direction: column;
+    }
+    .plan-card.pro { border-color: rgba(244, 114, 182, 0.45); }
+    .plan-card.lifetime {
+      border-color: rgba(251, 191, 36, 0.6);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.12), rgba(251, 191, 36, 0.08));
+    }
+    .badge-top { align-self: flex-start; font-size: 10.5px; font-weight: 800; padding: 4px 9px; border-radius: 999px; margin-bottom: 10px; }
+    .pro .badge-top { background: rgba(244, 114, 182, 0.16); color: #fbcfe8; border: 1px solid rgba(244, 114, 182, 0.35); }
+    .lifetime .badge-top { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .plan-name { font-size: 13.5px; font-weight: 700; color: #cbd5e1; }
+    .plan-price { font-size: 22px; font-weight: 900; margin: 4px 0 12px; }
+    .pro .plan-price { color: var(--pink); }
+    .lifetime .plan-price { background: linear-gradient(135deg, #fde047, #fb923c); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .perk-list { list-style: none; padding: 0; margin: 0 0 16px; flex: 1; }
+    .perk-list li { font-size: 12px; color: #cbd5e1; line-height: 1.4; margin-bottom: 8px; padding-left: 18px; position: relative; }
+    .perk-list li::before { content: "❄️"; position: absolute; left: 0; font-size: 11px; }
+
+    .btn-buy { width: 100%; border: none; border-radius: 14px; padding: 11px 10px; font-size: 13px; font-weight: 800; cursor: pointer; }
+    .pro .btn-buy { background: linear-gradient(135deg, #f472b6, #ec4899); color: #fff; }
+    .lifetime .btn-buy { background: linear-gradient(135deg, #fbbf24, #ef4444); color: #fff; }
+
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .panel-title { font-size: 17px; font-weight: 800; }
+    .panel-sub { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+
+    input[type="text"], input[type="password"] {
+      width: 100%; background: rgba(7, 19, 36, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.28); color: var(--text);
+      border-radius: 13px; padding: 11px 13px; font-size: 14px;
+      font-family: inherit; outline: none; margin-bottom: 10px;
+    }
+    input[type="text"]:focus, input[type="password"]:focus { border-color: var(--gold); }
+
+    .btn-primary { width: 100%; border: none; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; color: #081120; background: linear-gradient(135deg, #38bdf8, #34d399); cursor: pointer; }
+    .btn-success { width: 100%; border: none; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; color: #052e16; background: linear-gradient(135deg, #34d399, #10b981); cursor: pointer; }
+    .btn-gold { width: 100%; border: none; border-radius: 14px; padding: 12px 10px; font-size: 13.5px; font-weight: 800; color: #111827; background: linear-gradient(135deg, #fbbf24, #f59e0b); cursor: pointer; }
+    .btn-xmas-red { width: 100%; border: none; border-radius: 14px; padding: 12px 10px; font-size: 13.5px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ef4444, #b91c1c); cursor: pointer; }
+    .btn-ghost { width: 100%; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 13px; padding: 10px; font-size: 13px; font-weight: 700; color: #e2e8f0; background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+    .btn-danger { border: 1px solid rgba(251, 113, 133, 0.4); border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; color: #fecdd3; background: rgba(251, 113, 133, 0.16); cursor: pointer; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .btn-enable-all {
+      border: 1px solid rgba(253, 230, 138, 0.9);
+      border-radius: 13px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: #06281e;
+      background: linear-gradient(135deg, #fde047, #34d399);
+      box-shadow: 0 6px 18px rgba(52, 211, 153, 0.38);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-enable-all:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-enable-all:active { transform: scale(0.97); }
+    .btn-enable-all:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .acc-banner {
+      background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3);
+      border-radius: 14px; padding: 10px 12px; margin-bottom: 10px;
+      font-size: 12.5px; color: #d1fae5;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .acc-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .custom-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .custom-menu-item {
+      border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1; border-radius: 13px; padding: 9px 13px; font-size: 12.5px;
+      font-weight: 700; cursor: pointer; transition: all 0.18s ease;
+    }
+    .custom-menu-item.is-selected {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #111827;
+      border-color: #fde68a; box-shadow: 0 4px 14px rgba(251, 191, 36, 0.35);
+    }
+
+    .note-preview-box {
+      border-radius: 20px; padding: 22px 16px; text-align: center;
+      margin-bottom: 14px; border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3); transition: background 0.25s ease;
+    }
+    .note-preview-caption {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.76); margin-bottom: 8px;
+    }
+    .note-preview-text {
+      font-size: 22px; font-weight: 900; color: #ffffff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .field-label { font-size: 13px; font-weight: 700; color: #e2e8f0; margin: 10px 0 6px; }
+
+    .palette-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .color-chip {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(7, 19, 36, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px; padding: 8px 9px; color: #e2e8f0;
+      font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .color-chip.active { border-color: #fde68a; background: rgba(251, 191, 36, 0.18); color: #fef3c7; }
+    .color-dot { width: 17px; height: 17px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid rgba(255, 255, 255, 0.65); }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(7, 19, 36, 0.65); border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+      cursor: pointer; font-size: 13.5px; font-weight: 700;
+    }
+    .tick-box {
+      width: 22px; height: 22px; border-radius: 6px; border: 2px solid #cbd5e1;
+      background: #ffffff; color: #071324; display: flex; align-items: center;
+      justify-content: center; font-size: 14px; font-weight: 900; flex-shrink: 0;
+    }
+    .tick-box.checked { background: #34d399; border-color: #34d399; color: #052e16; }
+    .snow-state-badge {
+      font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22); color: #cbd5e1;
+    }
+    .snow-state-badge.on { background: rgba(56, 189, 248, 0.22); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.45); }
+
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .list-row:last-child { border-bottom: none; }
+    .app-title { font-size: 14px; font-weight: 700; }
+
+    .wide-switch { position: relative; display: inline-block; width: 96px; height: 32px; flex-shrink: 0; }
+    .wide-switch input { opacity: 0; width: 0; height: 0; }
+    .wide-track {
+      position: absolute; inset: 0; cursor: pointer; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.32); border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: 0.24s ease; display: flex; align-items: center; padding: 0 10px;
+      font-size: 11.5px; font-weight: 800; color: #e2e8f0; justify-content: flex-end;
+    }
+    .wide-track::before {
+      position: absolute; content: ""; width: 24px; height: 24px; left: 3px; top: 3px;
+      border-radius: 50%; background: #fff; transition: 0.24s ease; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    .wide-switch input:checked + .wide-track {
+      background: #34d399; border-color: rgba(52, 211, 153, 0.7); color: #052e16; justify-content: flex-start;
+    }
+    .wide-switch input:checked + .wide-track::before { transform: translateX(64px); }
+
+    .dns-ready-card {
+      background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px; padding: 13px; margin-top: 10px;
+    }
+    .dns-ready-title { font-size: 13.5px; font-weight: 800; color: #e0f2fe; margin-bottom: 4px; }
+    .dns-ready-sub { font-size: 12px; color: #cbd5e1; word-break: break-all; margin-bottom: 10px; line-height: 1.45; }
+
+    .qr-box {
+      text-align: center; background: rgba(7, 19, 36, 0.65);
+      border: 1px dashed rgba(251, 191, 36, 0.45); border-radius: 16px; padding: 14px; margin: 12px 0;
+    }
+    .qr-box img { max-width: 225px; width: 100%; border-radius: 14px; background: #fff; padding: 8px; }
+    .bank-info-box {
+      text-align: left; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px; padding: 11px 13px; margin-top: 12px; font-size: 12.5px; color: #e2e8f0; line-height: 1.65;
+    }
+    .warn-box {
+      background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.42);
+      color: #fecdd3; border-radius: 14px; padding: 11px 12px; font-size: 12.5px; line-height: 1.45; margin-top: 10px;
+    }
+
+    .gold-confirm-card {
+      background: linear-gradient(160deg, rgba(251, 191, 36, 0.14), rgba(13, 34, 56, 0.96));
+      border: 1px solid rgba(251, 191, 36, 0.5); border-radius: 24px; padding: 18px; margin-bottom: 14px;
+    }
+    .gold-top-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .gold-badge { background: #fbbf24; color: #111827; font-size: 11.5px; font-weight: 900; padding: 5px 11px; border-radius: 999px; }
+    .bonus-pill { color: #34d399; font-size: 12.5px; font-weight: 700; }
+    .order-inner-box { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+    .order-code-h { font-size: 17px; font-weight: 800; color: #f8fafc; margin-bottom: 6px; }
+    .order-desc-p { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin: 0 0 8px; }
+    .pin-highlight { display: inline-block; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #e0f2fe; font-size: 13px; font-weight: 800; padding: 5px 10px; border-radius: 10px; }
+
+    .saved-note-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .saved-note-item:last-child { border-bottom: none; }
+    .note-kind-badge {
+      display: inline-block; font-size: 10.5px; font-weight: 800;
+      padding: 2px 7px; border-radius: 999px; margin-right: 6px;
+    }
+    .note-kind-badge.pin {
+      background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+    .note-kind-badge.vault {
+      background: rgba(56, 189, 248, 0.16); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .btn-remove-txt { background: none; border: none; color: #fb7185; font-size: 12.5px; font-weight: 800; cursor: pointer; padding: 4px 8px; }
+
+    .mini-toggle { border: none; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .mini-toggle.on { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.4); }
+
+    .support-fab {
+      position: fixed; right: 14px; bottom: 16px;
+      background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff;
+      text-decoration: none; font-weight: 800; font-size: 13px;
+      padding: 11px 16px; border-radius: 999px;
+      box-shadow: 0 10px 24px rgba(239, 68, 68, 0.4); z-index: 60; border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 120; backdrop-filter: blur(5px); overflow-y: auto;
+    }
+    .backdrop.show { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; background: #0d2238;
+      border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 22px; padding: 20px;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal-title { font-size: 17px; font-weight: 800; margin: 0 0 6px; }
+    .modal-desc { font-size: 12.5px; color: var(--muted); margin: 0 0 12px; line-height: 1.45; }
+
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-90px);
+      background: #0d2238; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.45);
+      padding: 10px 18px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      z-index: 200; transition: transform 0.25s ease; max-width: 92vw; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="snow-layer" id="snowLayer"></div>
+
+  <div class="container">
+    <div class="brand">
+      <div class="brand-left">
+        <div class="brand-icon">🎄</div>
+        <div>
+          <div class="brand-title">Locket Gold Studio</div>
+          <div class="brand-sub">QR tự động • Kích hoạt tức thì • Cấp DNS & PIN</div>
+        </div>
+      </div>
+      <div class="pill-live">❄️ Noel Edition</div>
+    </div>
+
+    <div class="nav">
+      <button class="nav-btn active" id="btnTabBuy" onclick="setTab('buy')">🎁 Mua Gói</button>
+      <button class="nav-btn" id="btnTabCustom" onclick="setTab('custom')">🎛️ Tùy Chỉnh</button>
+      <button class="nav-btn" id="btnTabAdmin" onclick="setTab('admin')">🔐 Admin</button>
+    </div>
+
+    <div id="viewBuy">
+      <div class="panel trial-box">
+        <div>
+          <span class="trial-tag">Quà Noel • Dùng thử</span>
+          <div class="trial-h">Trải nghiệm 24 giờ – 0đ</div>
+          <div class="trial-p">Nhập username để kích hoạt dùng thử, nhận DNS, PIN và mở khóa tùy chỉnh.</div>
+        </div>
+        <button class="btn-trial" onclick="openTrialModal()">Dùng thử</button>
+      </div>
+
+      <div class="plans-grid">
+        <div class="plan-card pro">
+          <span class="badge-top">GÓI 1 NĂM</span>
+          <div class="plan-name">Locket Gold 12 Tháng</div>
+          <div class="plan-price">39.000đ</div>
+          <ul class="perk-list">
+            <li>Có mic khi quay video</li>
+            <li>Quay video lên đến 60 giây</li>
+            <li>Nhiều filter đa dạng</li>
+            <li>AI thông minh hỗ trợ ảnh & sticker</li>
+            <li>Photobook</li>
+            <li>Tặng kèm bộ 5 app VIP</li>
+          </ul>
+          <button class="btn-buy" onclick="openQrModal('1y', 'Locket Gold 1 Năm', '39.000đ')">Chọn gói 39.000đ</button>
+        </div>
+
+        <div class="plan-card lifetime">
+          <span class="badge-top">KHUYÊN DÙNG</span>
+          <div class="plan-name">Locket Gold Vĩnh Viễn</div>
+          <div class="plan-price">79.000đ</div>
+          <ul class="perk-list">
+            <li>Có mic khi quay video</li>
+            <li>Quay video lên đến 60 giây</li>
+            <li>Nhiều filter đa dạng</li>
+            <li>AI thông minh hỗ trợ ảnh & sticker</li>
+            <li>Photobook</li>
+            <li>Tặng kèm bộ 5 app VIP</li>
+          </ul>
+          <button class="btn-buy" onclick="openQrModal('vv', 'Locket Gold Vĩnh Viễn', '79.000đ')">Chọn gói 79.000đ</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="viewCustom" class="hidden">
+      <div class="panel">
+        <div class="panel-title" style="margin-bottom:6px;">🔍 Tài Khoản & Hồ Sơ DNS</div>
+        <div class="panel-sub">Nhập username/link Locket và mã PIN để kiểm tra và mở tùy chỉnh.</div>
+        <input type="text" id="targetUser" placeholder="Nhập @username hoặc link https://locket.cam/..." />
+        <input type="password" id="userPin" placeholder="Nhập mã PIN (4 số)" />
+        <button class="btn-primary" onclick="doLookup()">Kiểm tra & Mở tùy chỉnh</button>
+      </div>
+
+      <div id="customFeaturesArea" class="hidden">
+        <div class="acc-banner">
+          <span>Đang tùy chỉnh cho: <b id="activeUserLabel">-</b></span>
+          <div class="acc-actions">
+            <button class="btn-ghost" style="width:auto;padding:5px 10px;margin:0;font-size:11.5px;" onclick="openGuideDrive()">🎬 Video Drive</button>
+            <button class="btn-ghost" style="width:auto;padding:5px 10px;margin:0;font-size:11.5px;" onclick="resetLookup()">Đổi nick</button>
+          </div>
+        </div>
+
+        <div class="custom-menu" id="customMenu">
+          <button type="button" class="custom-menu-item is-selected" data-section="notes" onclick="selectCustomSection('notes')">Ghi chú & Tuyết rơi ❄️</button>
+          <button type="button" class="custom-menu-item" data-section="apps" onclick="selectCustomSection('apps')">Bộ 5 App VIP</button>
+          <button type="button" class="custom-menu-item" data-section="dns" onclick="selectCustomSection('dns')">Hồ sơ DNS</button>
+        </div>
+
+        <div class="panel" id="sectionNotes">
+          <div class="panel-title">Ghi chú & Tuyết rơi ❄️</div>
+          <div class="panel-sub">Tạo note ghim đầu trang, 20 note độc quyền của bạn, màu nền và hiệu ứng tuyết rơi</div>
+
+          <div class="note-preview-box" id="notePreviewBox">
+            <div class="note-preview-caption">Xem trước note trên locket</div>
+            <div class="note-preview-text" id="notePreviewText">❄️ Mùa Đông</div>
+          </div>
+
+          <div class="field-label">Nội dung hiển thị trên note (tối đa 46 ký tự, 1 dòng)</div>
+          <input type="text" id="noteInput" maxlength="46" value="❄️ Mùa Đông" placeholder="Nhập nội dung note..." oninput="syncNotePreview()" />
+
+          <div class="field-label">Chọn màu nền (18 màu loang + Random)</div>
+          <div class="palette-grid" id="paletteGrid"></div>
+
+          <div class="toggle-row" onclick="toggleNoteSnow()">
+            <span>❄️ Tuyết rơi trên Note này</span>
+            <span class="tick-box checked" id="noteSnowTick">✓</span>
+          </div>
+
+          <div class="toggle-row" onclick="toggleGlobalSnow()">
+            <span>Tuyết rơi toàn bộ ghi chú</span>
+            <span class="snow-state-badge on" id="globalSnowBadge">BẬT ❄️</span>
+          </div>
+
+          <button class="btn-gold" style="margin-bottom:8px;" onclick="pinNoteToGeneral()">Ghim đầu general 📌</button>
+
+          <div class="grid-2" style="margin-bottom:8px;">
+            <button class="btn-xmas-red" onclick="addNoteToVault()">+ Thêm vào kho Note riêng (max 20 note)</button>
+            <button class="btn-primary" onclick="openSavedNotesModal()">Xem note đã tạo (<span id="savedCountLabel">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="sectionApps">
+          <div class="panel-head">
+            <div class="panel-title">📦 Bộ 5 App VIP</div>
+            <button type="button" class="btn-enable-all" id="btnEnableAllApps" onclick="enableAllBonusApps()">⚡ Bật lại tất cả 5 app</button>
+          </div>
+          <div id="appsList"></div>
+        </div>
+
+        <div class="panel hidden" id="sectionDns">
+          <div class="panel-title" style="margin-bottom:6px;">📲 Hồ sơ DNS</div>
+          <div class="panel-sub">Lấy hoặc xoay mới cấu hình DNS để cài trực tiếp trên iPhone.</div>
+          <div class="grid-2">
+            <button class="btn-ghost" onclick="doGetDns()">Lấy hồ sơ DNS</button>
+            <button class="btn-ghost" onclick="doRotateDns()">Xoay mới DNS</button>
+          </div>
+          <div id="dnsDownloadBox" class="dns-ready-card hidden">
+            <div class="dns-ready-title" id="dnsReadyTitle">Hồ sơ DNS đã sẵn sàng tải</div>
+            <div class="dns-ready-sub" id="dnsReadySub"></div>
+            <button class="btn-gold" onclick="triggerDnsDownload()">📲 Tải / Cài DNS Profile</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="viewAdmin" class="hidden">
+      <div class="panel" id="adminLoginCard">
+        <div class="panel-title" style="margin-bottom:6px;">🔐 Đăng Nhập Admin</div>
+        <div class="panel-sub">Nhập biến môi trường <b>ADMIN_PASS</b> đã cấu hình trên Render.</div>
+        <input type="password" id="adminPassInput" placeholder="Nhập mật khẩu Admin..." />
+        <button class="btn-primary" onclick="adminLogin()">Mở bảng Admin</button>
+      </div>
+
+      <div id="adminArea" class="hidden">
+        <div class="acc-banner">
+          <span>Đã đăng nhập <b>Admin</b></span>
+          <button class="btn-ghost" style="width:auto;padding:5px 10px;margin:0;font-size:11.5px;" onclick="adminLogout()">Đăng xuất</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">💰 Ví API & Số Dư</div>
+            <button class="btn-ghost" style="width:auto;padding:6px 12px;" onclick="adminLoadMe()">Kiểm tra</button>
+          </div>
+          <div class="panel-sub hidden" id="adminMeText" style="color:#e2e8f0;margin-top:6px;"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title" style="margin-bottom:6px;">📥 Khách Đang Chờ Xác Nhận Chuyển Khoản</div>
+          <button class="btn-ghost" style="margin-bottom:8px;" onclick="adminLoadPending()">Tải danh sách chờ</button>
+          <div id="pendingList"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title" style="margin-bottom:10px;">⚡ Kích Hoạt Gói / Dùng Thử Nhanh</div>
+          <input type="text" id="adminOrderUser" placeholder="Nhập @username hoặc link locket.cam" />
+          <div class="grid-2">
+            <button class="btn-ghost" onclick="adminCreateOrder('trial')">Dùng thử 24h</button>
+            <button class="btn-ghost" onclick="adminCreateOrder('1y')">Mua 1 Năm (1y)</button>
+          </div>
+          <button class="btn-primary" style="margin-top:8px;" onclick="adminCreateOrder('vv')">Mua Vĩnh Viễn (vv)</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title" style="margin-bottom:6px;">🔑 Cấp / Đặt Lại Mã PIN Cho Khách</div>
+          <input type="text" id="pinUsername" placeholder="Username khách (vd: ten_locket)" />
+          <input type="text" id="pinValue" placeholder="Mã PIN muốn cấp (vd: 2468)" />
+          <div class="grid-2">
+            <button class="btn-ghost" onclick="randomPin()">Tạo PIN ngẫu nhiên</button>
+            <button class="btn-primary" onclick="adminSavePin()">Lưu mã PIN</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">📋 Danh Sách PIN Đã Cấp</div>
+            <button class="btn-ghost" style="width:auto;padding:6px 12px;" onclick="adminLoadPins()">Đồng bộ lại</button>
+          </div>
+          <div id="pinsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <a class="support-fab" href="https://zalo.me" target="_blank" rel="noopener">🎅 Hỗ trợ Zalo</a>
+
+  <div class="backdrop" id="qrModal">
+    <div class="modal-card">
+      <h3 class="modal-title" id="qmTitle">Thanh toán QR</h3>
+      <p class="modal-desc" id="qmDesc">Nhập @username hoặc link Locket để tạo mã QR chuyển khoản.</p>
+      <input type="text" id="qmUsername" placeholder="Nhập @username hoặc link https://locket.cam/..." />
+      <button class="btn-primary" onclick="generateQr()">Tạo mã QR</button>
+      <div class="qr-box hidden" id="qrResultBox">
+        <img id="qrImg" alt="Mã QR thanh toán" />
+        <div class="bank-info-box" id="bankInfoBox"></div>
+      </div>
+      <div id="paidActionWrap" class="hidden" style="margin-top:10px;">
+        <button class="btn-success" onclick="confirmPaid()">Tôi đã thanh toán</button>
+        <div class="warn-box hidden" id="paidWaitMsg"></div>
+      </div>
+      <button class="btn-ghost" style="margin-top:8px;" onclick="closeQrModal()">Đóng</button>
+    </div>
+  </div>
+
+  <div class="backdrop" id="trialModal">
+    <div class="modal-card">
+      <h3 class="modal-title">Dùng thử 24 giờ (0đ)</h3>
+      <p class="modal-desc">Nhập @username hoặc link Locket để kích hoạt dùng thử và nhận DNS, PIN ngay.</p>
+      <input type="text" id="trialUsername" placeholder="Nhập @username hoặc link https://locket.cam/..." />
+      <button class="btn-success" onclick="activateTrial()">Kích hoạt dùng thử</button>
+      <button class="btn-ghost" style="margin-top:8px;" onclick="closeTrialModal()">Đóng</button>
+    </div>
+  </div>
+
+  <div class="backdrop" id="activatedModal">
+    <div class="modal-card" style="padding:12px;">
+      <div class="gold-confirm-card" style="margin-bottom:8px;">
+        <div class="gold-top-row">
+          <span class="gold-badge">👑 GOLD ACTIVE</span>
+          <span class="bonus-pill">● 5 App Tặng Kèm</span>
+        </div>
+        <div class="order-inner-box">
+          <div class="order-code-h" id="modalOrderCode">Mã đơn: -</div>
+          <p class="order-desc-p">Đã cấp link DNS + Video Drive hướng dẫn & mở khóa 7 công cụ tuỳ chỉnh.</p>
+          <span class="pin-highlight" id="modalPinBadge">Mã PIN: -</span>
+        </div>
+        <div class="grid-2">
+          <button class="btn-gold" onclick="triggerDnsDownload()">Cài DNS Profile</button>
+          <button class="btn-ghost" style="padding:12px 10px;" onclick="openGuideDrive()">Video Drive</button>
+        </div>
+      </div>
+      <button class="btn-ghost" onclick="goToCustomFromModal()">Chuyển sang Tùy Chỉnh</button>
+    </div>
+  </div>
+
+  <div class="backdrop" id="savedNotesModal">
+    <div class="modal-card">
+      <h3 class="modal-title">Note đã tạo</h3>
+      <p class="modal-desc">Danh sách note của tài khoản hiện tại (📌 Ghim đầu • 📦 Kho riêng, tối đa 20 note).</p>
+      <div id="savedNotesList"></div>
+      <button class="btn-ghost" style="margin-top:12px;" onclick="closeSavedNotesModal()">Đóng</button>
+    </div>
+  </div>
+
+  <div class="backdrop" id="confirmRemoveModal">
+    <div class="modal-card" style="max-width:340px;">
+      <h3 class="modal-title">Xác nhận gỡ note</h3>
+      <p class="modal-desc" id="confirmRemoveText">Bạn có chắc muốn gỡ note này không?</p>
+      <div class="grid-2">
+        <button class="btn-ghost" onclick="closeConfirmRemoveModal()">Huỷ</button>
+        <button class="btn-xmas-red" onclick="confirmRemoveNote()">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const PALETTE_19 = [
+      { id: 'aurora_veil', name: 'Cực quang loang', dot: 'radial-gradient(circle at 30% 30%, #34d399, #3b82f6 60%, #a855f7)', bg: 'radial-gradient(circle at 18% 20%, rgba(52,211,153,0.85), transparent 52%), radial-gradient(circle at 82% 75%, rgba(168,85,247,0.85), transparent 55%), linear-gradient(135deg, #0f172a, #0284c7)' },
+      { id: 'velvet_rose_wash', name: 'Hồng nhung pha', dot: 'radial-gradient(circle at 30% 30%, #fda4af, #f43f5e 65%, #881337)', bg: 'radial-gradient(circle at 20% 25%, rgba(253,164,175,0.85), transparent 50%), radial-gradient(circle at 85% 80%, rgba(136,19,55,0.9), transparent 58%), linear-gradient(135deg, #e11d48, #9d174d)' },
+      { id: 'amber_dusk_melt', name: 'Chạng vạng tan', dot: 'radial-gradient(circle at 30% 30%, #fde047, #f97316 60%, #9333ea)', bg: 'radial-gradient(circle at 15% 18%, rgba(253,224,71,0.85), transparent 48%), radial-gradient(circle at 88% 82%, rgba(147,51,234,0.82), transparent 58%), linear-gradient(135deg, #ea580c, #be185d)' },
+      { id: 'glacial_mist', name: 'Sương băng loang', dot: 'radial-gradient(circle at 30% 30%, #e0f2fe, #38bdf8 60%, #1d4ed8)', bg: 'radial-gradient(circle at 25% 15%, rgba(224,242,254,0.8), transparent 50%), radial-gradient(circle at 80% 85%, rgba(29,78,216,0.85), transparent 55%), linear-gradient(135deg, #0284c7, #0f172a)' },
+      { id: 'matcha_cream', name: 'Matcha kem loang', dot: 'radial-gradient(circle at 30% 30%, #dcfce7, #22c55e 60%, #065f46)', bg: 'radial-gradient(circle at 18% 22%, rgba(220,252,231,0.75), transparent 48%), radial-gradient(circle at 85% 78%, rgba(6,95,70,0.9), transparent 58%), linear-gradient(135deg, #16a34a, #0f766e)' },
+      { id: 'cyber_plasma', name: 'Plasma pha tím', dot: 'radial-gradient(circle at 30% 30%, #22d3ee, #818cf8 60%, #ec4899)', bg: 'radial-gradient(circle at 15% 80%, rgba(34,211,238,0.85), transparent 52%), radial-gradient(circle at 82% 20%, rgba(236,72,153,0.82), transparent 55%), linear-gradient(135deg, #312e81, #6d28d9)' },
+      { id: 'peach_sorbet', name: 'Đào sữa loang', dot: 'radial-gradient(circle at 30% 30%, #ffedd5, #fb923c 60%, #f472b6)', bg: 'radial-gradient(circle at 22% 20%, rgba(255,237,213,0.85), transparent 50%), radial-gradient(circle at 85% 82%, rgba(244,114,182,0.85), transparent 55%), linear-gradient(135deg, #fb923c, #db2777)' },
+      { id: 'nocturne_indigo', name: 'Chàm đêm pha', dot: 'radial-gradient(circle at 30% 30%, #6366f1, #1e1b4b 68%, #020617)', bg: 'radial-gradient(circle at 20% 20%, rgba(99,102,241,0.75), transparent 52%), radial-gradient(circle at 85% 80%, rgba(14,165,233,0.45), transparent 55%), linear-gradient(135deg, #090d16, #1e1b4b)' },
+      { id: 'berry_swirl', name: 'Dâu rừng xoáy', dot: 'radial-gradient(circle at 30% 30%, #f0abfc, #c026d3 60%, #4c0519)', bg: 'radial-gradient(circle at 80% 20%, rgba(240,171,252,0.82), transparent 50%), radial-gradient(circle at 20% 85%, rgba(136,19,55,0.88), transparent 58%), linear-gradient(135deg, #a21caf, #4c1d95)' },
+      { id: 'solar_flare', name: 'Nhật thực pha', dot: 'radial-gradient(circle at 30% 30%, #fef08a, #f59e0b 58%, #7c2d12)', bg: 'radial-gradient(circle at 50% 15%, rgba(254,240,138,0.85), transparent 50%), radial-gradient(circle at 15% 85%, rgba(220,38,38,0.8), transparent 55%), linear-gradient(135deg, #d97706, #451a03)' },
+      { id: 'lagoon_jade', name: 'Ngọc bích loang', dot: 'radial-gradient(circle at 30% 30%, #99f6e4, #0d9488 60%, #134e4a)', bg: 'radial-gradient(circle at 22% 25%, rgba(153,246,228,0.75), transparent 50%), radial-gradient(circle at 82% 78%, rgba(30,64,175,0.75), transparent 58%), linear-gradient(135deg, #0f766e, #115e59)' },
+      { id: 'cotton_haze', name: 'Mây kẹo pha', dot: 'radial-gradient(circle at 30% 30%, #fbcfe8, #a78bfa 60%, #38bdf8)', bg: 'radial-gradient(circle at 15% 20%, rgba(251,207,232,0.85), transparent 52%), radial-gradient(circle at 88% 80%, rgba(56,189,248,0.8), transparent 55%), linear-gradient(135deg, #c084fc, #6366f1)' },
+      { id: 'xmas_mulled', name: 'Rượu quế Noel', dot: 'radial-gradient(circle at 30% 30%, #fca5a5, #b91c1c 62%, #450a0a)', bg: 'radial-gradient(circle at 82% 22%, rgba(251,191,36,0.55), transparent 48%), radial-gradient(circle at 18% 82%, rgba(153,27,27,0.9), transparent 58%), linear-gradient(135deg, #991b1b, #3b0764)' },
+      { id: 'pine_frost', name: 'Thông tuyết loang', dot: 'radial-gradient(circle at 30% 30%, #bbf7d0, #15803d 62%, #0f172a)', bg: 'radial-gradient(circle at 20% 18%, rgba(187,247,208,0.7), transparent 48%), radial-gradient(circle at 85% 85%, rgba(14,116,144,0.8), transparent 58%), linear-gradient(135deg, #166534, #0f172a)' },
+      { id: 'prism_dew', name: 'Giọt sương pha', dot: 'radial-gradient(circle at 30% 30%, #fef9c3, #2dd4bf 55%, #6366f1)', bg: 'radial-gradient(circle at 18% 20%, rgba(254,249,195,0.75), transparent 48%), radial-gradient(circle at 85% 80%, rgba(99,102,241,0.82), transparent 55%), linear-gradient(135deg, #14b8a6, #4338ca)' },
+      { id: 'copper_ember', name: 'Than hồng pha', dot: 'radial-gradient(circle at 30% 30%, #fdba74, #c2410c 62%, #27272a)', bg: 'radial-gradient(circle at 25% 20%, rgba(253,186,116,0.75), transparent 50%), radial-gradient(circle at 80% 85%, rgba(127,29,29,0.85), transparent 58%), linear-gradient(135deg, #9a3412, #18181b)' },
+      { id: 'moonlit_pearl', name: 'Ngọc trai trăng', dot: 'radial-gradient(circle at 30% 30%, #f1f5f9, #64748b 62%, #1e293b)', bg: 'radial-gradient(circle at 20% 20%, rgba(226,232,240,0.65), transparent 50%), radial-gradient(circle at 85% 80%, rgba(56,189,248,0.45), transparent 55%), linear-gradient(135deg, #475569, #0f172a)' },
+      { id: 'electric_lime', name: 'Chanh điện loang', dot: 'radial-gradient(circle at 30% 30%, #ecfccb, #84cc16 60%, #0284c7)', bg: 'radial-gradient(circle at 16% 24%, rgba(236,252,203,0.82), transparent 50%), radial-gradient(circle at 86% 78%, rgba(2,132,199,0.82), transparent 56%), linear-gradient(135deg, #65a30d, #0369a1)' },
+      { id: 'random', name: 'Random', dot: 'conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #38bdf8, #a855f7, #ef4444)', bg: 'radial-gradient(circle at 20% 20%, rgba(244,114,182,0.8), transparent 52%), radial-gradient(circle at 82% 78%, rgba(56,189,248,0.82), transparent 55%), linear-gradient(135deg, #7c3aed, #ea580c)' }
+    ];
+
+    const BONUS_APPS = [
+      { key: 'youtube', label: 'Youtube Premium' },
+      { key: 'spotify', label: 'Spotify Premium' },
+      { key: 'soundcloud', label: 'SoundCloud Go+' },
+      { key: 'wink', label: 'Wink VIP' },
+      { key: 'duolingo', label: 'Super Duolingo' }
+    ];
+
+    let selectedPlanId = '';
+    let currentSessionId = '';
+    let currentDnsUrl = '';
+    let currentDnsBlobUrl = '';
+    let currentDnsFilename = 'locket-dns.mobileconfig';
+    let currentGuideUrl = '';
+    let verifiedUser = '';
+    let verifiedPin = '';
+    let adminPass = sessionStorage.getItem('admin_pass') || '';
+
+    let selectedPalette = PALETTE_19[0];
+    let activeRandomBg = PALETTE_19[0].bg;
+    let noteSnowEnabled = true;
+    let globalSnowEnabled = true;
+    let pendingRemoveIndex = -1;
+
+    (function createSnow() {
+      const layer = document.getElementById('snowLayer');
+      if (!layer) return;
+      for (let i = 0; i < 24; i++) {
+        const f = document.createElement('span');
+        f.className = 'flake';
+        const size = (Math.random() * 4 + 2.5).toFixed(1);
+        f.style.width = `${size}px`; f.style.height = `${size}px`;
+        f.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+        f.style.opacity = (Math.random() * 0.55 + 0.25).toFixed(2);
+        const fallDur = (Math.random() * 7 + 7).toFixed(1);
+        const swayDur = (Math.random() * 3 + 2.5).toFixed(1);
+        const delay = (Math.random() * 8).toFixed(1);
+        f.style.animationDuration = `${fallDur}s, ${swayDur}s`;
+        f.style.animationDelay = `-${delay}s, -${delay}s`;
+        layer.appendChild(f);
+      }
+    })();
+
+    (function initPalette() {
+      const grid = document.getElementById('paletteGrid');
+      grid.innerHTML = '';
+      PALETTE_19.forEach((p, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `color-chip ${idx === 0 ? 'active' : ''}`;
+        btn.innerHTML = `<span class="color-dot" style="background:${p.dot}"></span><span>${p.name}</span>`;
+        btn.addEventListener('click', () => {
+          selectedPalette = p;
+          if (p.id === 'random') {
+            const pool = PALETTE_19.filter(item => item.id !== 'random');
+            activeRandomBg = pool[Math.floor(Math.random() * pool.length)].bg;
+          }
+          grid.querySelectorAll('.color-chip').forEach(el => el.classList.remove('active'));
+          btn.classList.add('active');
+          syncNotePreview();
+        });
+        grid.appendChild(btn);
+      });
+      syncNotePreview();
+    })();
+
+    (async function initConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const cfg = await res.json();
+        if (cfg?.guide_video_url) currentGuideUrl = cfg.guide_video_url;
+      } catch {}
+    })();
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 3800);
+    }
+
+    function setTab(tab) {
+      document.getElementById('viewBuy').classList.toggle('hidden', tab !== 'buy');
+      document.getElementById('viewCustom').classList.toggle('hidden', tab !== 'custom');
+      document.getElementById('viewAdmin').classList.toggle('hidden', tab !== 'admin');
+      document.getElementById('btnTabBuy').classList.toggle('active', tab === 'buy');
+      document.getElementById('btnTabCustom').classList.toggle('active', tab === 'custom');
+      document.getElementById('btnTabAdmin').classList.toggle('active', tab === 'admin');
+      if (tab === 'admin' && adminPass) showAdminArea(true);
+    }
+
+    function selectCustomSection(section) {
+      document.querySelectorAll('#customMenu .custom-menu-item').forEach(btn => {
+        btn.classList.toggle('is-selected', btn.dataset.section === section);
+      });
+      document.getElementById('sectionNotes').classList.toggle('hidden', section !== 'notes');
+      document.getElementById('sectionApps').classList.toggle('hidden', section !== 'apps');
+      document.getElementById('sectionDns').classList.toggle('hidden', section !== 'dns');
+    }
+
+    function syncNotePreview() {
+      const box = document.getElementById('notePreviewBox');
+      const txtEl = document.getElementById('notePreviewText');
+      const val = document.getElementById('noteInput').value;
+      box.style.background = selectedPalette.id === 'random' ? activeRandomBg : selectedPalette.bg;
+      txtEl.textContent = val || ' ';
+    }
+
+    function toggleNoteSnow() {
+      noteSnowEnabled = !noteSnowEnabled;
+      const tick = document.getElementById('noteSnowTick');
+      tick.classList.toggle('checked', noteSnowEnabled);
+      tick.textContent = noteSnowEnabled ? '✓' : '';
+    }
+
+    function toggleGlobalSnow() {
+      globalSnowEnabled = !globalSnowEnabled;
+      const badge = document.getElementById('globalSnowBadge');
+      badge.classList.toggle('on', globalSnowEnabled);
+      badge.textContent = globalSnowEnabled ? 'BẬT ❄️' : 'TẮT';
+      document.getElementById('snowLayer').style.display = globalSnowEnabled ? 'block' : 'none';
+      toast(globalSnowEnabled ? 'Đã bật tuyết rơi toàn bộ ghi chú' : 'Đã tắt tuyết rơi toàn bộ ghi chú');
+    }
+
+    function normalizeUserKey(raw) {
+      return String(raw || '')
+        .trim()
+        .replace(/^https?:\/\/(www\.)?locket\.cam\//i, '')
+        .replace(/^@+/, '')
+        .split(/[/?#]/)[0]
+        .toLowerCase();
+    }
+
+    function getVaultKey() {
+      return `locket_notes_vault_${normalizeUserKey(verifiedUser) || 'guest'}`;
+    }
+
+    function loadVaultNotes() {
+      try {
+        const raw = localStorage.getItem(getVaultKey());
+        const arr = JSON.parse(raw || '[]');
+        return Array.isArray(arr) ? arr.map(normalizeNoteItem) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveVaultNotes(arr) {
+      const normalized = arr.slice(0, 20).map(normalizeNoteItem);
+      localStorage.setItem(getVaultKey(), JSON.stringify(normalized));
+      document.getElementById('savedCountLabel').textContent = String(normalized.length);
+    }
+
+    function parseNotesArray(data) {
+      if (Array.isArray(data)) return data;
+      if (!data || typeof data !== 'object') return null;
+
+      const out = [];
+      if (data.pinned_note && typeof data.pinned_note === 'object') {
+        out.push({ ...data.pinned_note, kind: 'pinned' });
+      }
+      for (const k of ['notes', 'items', 'vault', 'custom_notes']) {
+        if (Array.isArray(data[k])) out.push(...data[k]);
+      }
+      if (out.length > 0) return out;
+
+      if (data.data && typeof data.data === 'object') {
+        return parseNotesArray(data.data);
+      }
+      return null;
+    }
+
+    function normalizeNoteItem(item) {
+      if (typeof item === 'string') {
+        return { id: '', text: item, theme: 'random', themeName: 'Random', snow: false, kind: 'vault' };
+      }
+      const kind = (item.kind === 'pinned' || item.pinned || item.is_pinned) ? 'pinned' : 'vault';
+      return {
+        id: item.id || item._id || '',
+        text: String(item.text ?? item.content ?? '').trim(),
+        theme: item.theme || 'random',
+        themeName: item.themeName || item.theme_name || item.theme || 'Random',
+        snow: Boolean(item.snow),
+        kind
+      };
+    }
+
+    async function syncNotesFromServer() {
+      if (!verifiedUser) return;
+      const key = normalizeUserKey(verifiedUser);
+      const r = await callApi(`/api/accounts/${encodeURIComponent(key)}/notes`);
+      const localNotes = loadVaultNotes();
+      if (!r.ok) {
+        document.getElementById('savedCountLabel').textContent = String(localNotes.length);
+        return;
+      }
+      const rawList = parseNotesArray(r.data);
+      if (!rawList) {
+        document.getElementById('savedCountLabel').textContent = String(localNotes.length);
+        return;
+      }
+      const serverNotes = rawList.map(normalizeNoteItem).filter(n => n.text).slice(0, 20);
+      saveVaultNotes(serverNotes);
+    }
+
+    async function addNoteToVault() {
+      const text = document.getElementById('noteInput').value.trim();
+      if (!text) return toast('Nhập nội dung note trước nhé!');
+      const notes = loadVaultNotes();
+      if (notes.filter(n => n.kind === 'vault').length >= 20) return toast('Kho Note riêng đã đạt tối đa 20 note!');
+      const payload = {
+        id: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        theme: selectedPalette.id,
+        themeName: selectedPalette.name,
+        snow: noteSnowEnabled,
+        kind: 'vault'
+      };
+      notes.unshift(payload);
+      saveVaultNotes(notes);
+      renderSavedNotesList();
+
+      if (verifiedUser) {
+        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/notes`, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        if (!r.ok) {
+          toast(r.data?.error || `Lỗi lưu kho (HTTP ${r.status})`);
+          return;
+        }
+        if (Array.isArray(r.data?.notes) && r.data.notes.length > 0) {
+          saveVaultNotes(r.data.notes);
+          renderSavedNotesList();
+        }
+        toast(r.data?.upstream_synced
+          ? 'Đã thêm 📦 vào kho & đồng bộ bot'
+          : 'Đã lưu 📦 vào web/DB (bot chưa hỗ trợ API kho riêng)');
+        return;
+      }
+      toast('Đã thêm 📦 vào kho Note riêng');
+    }
+
+    async function openSavedNotesModal() {
+      renderSavedNotesList();
+      document.getElementById('savedNotesModal').classList.add('show');
+      await syncNotesFromServer();
+      renderSavedNotesList();
+    }
+    function closeSavedNotesModal() { document.getElementById('savedNotesModal').classList.remove('show'); }
+
+    function renderSavedNotesList() {
+      const list = loadVaultNotes();
+      document.getElementById('savedCountLabel').textContent = String(list.length);
+      const wrap = document.getElementById('savedNotesList');
+      wrap.innerHTML = '';
+      if (list.length === 0) {
+        wrap.innerHTML = `<div class="panel-sub">Chưa có note nào được lưu.</div>`;
+        return;
+      }
+      list.forEach((item, idx) => {
+        const isPinned = item.kind === 'pinned';
+        const badgeHtml = isPinned
+          ? `<span class="note-kind-badge pin">📌 Ghim đầu</span>`
+          : `<span class="note-kind-badge vault">📦 Kho riêng</span>`;
+        const row = document.createElement('div');
+        row.className = 'saved-note-item';
+        row.innerHTML = `
+          <div>
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:3px;">${badgeHtml}${item.text}</div>
+            <div style="font-size:11.5px;color:#9fb3c8;">Màu: ${item.themeName || item.theme} • Tuyết: ${item.snow ? 'Bật' : 'Tắt'}</div>
+          </div>
+          <button type="button" class="btn-remove-txt" onclick="askRemoveNote(${idx})">Gỡ</button>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    function askRemoveNote(idx) {
+      const list = loadVaultNotes();
+      const item = list[idx];
+      if (!item) return;
+      pendingRemoveIndex = idx;
+      const prefix = item.kind === 'pinned' ? '📌' : '📦';
+      document.getElementById('confirmRemoveText').textContent = `Gỡ note ${prefix} "${item.text}"?`;
+      document.getElementById('confirmRemoveModal').classList.add('show');
+    }
+    function closeConfirmRemoveModal() { pendingRemoveIndex = -1; document.getElementById('confirmRemoveModal').classList.remove('show'); }
+
+    async function confirmRemoveNote() {
+      if (pendingRemoveIndex < 0) return;
+      const list = loadVaultNotes();
+      const target = list[pendingRemoveIndex];
+      if (!target) return;
+
+      const isPinTarget = target.kind === 'pinned' || String(target.id || '').startsWith('pin_');
+      const nextLocal = isPinTarget
+        ? list.filter(n => n.kind !== 'pinned' && !String(n.id || '').startsWith('pin_'))
+        : list.filter((_, i) => i !== pendingRemoveIndex);
+
+      closeConfirmRemoveModal();
+
+      if (verifiedUser) {
+        const key = normalizeUserKey(verifiedUser);
+        const deleteId = target.id || (isPinTarget ? `pin_${key}` : '');
+        if (deleteId) {
+          const r = await callApi(
+            `/api/accounts/${encodeURIComponent(key)}/notes/${encodeURIComponent(deleteId)}`,
+            { method: 'DELETE' }
+          );
+          if (!r.ok) {
+            return toast(r.data?.error || `Không gỡ được note (HTTP ${r.status})`);
+          }
+          const serverNotes = Array.isArray(r.data?.notes)
+            ? (isPinTarget ? r.data.notes.filter(n => n.kind !== 'pinned') : r.data.notes)
+            : nextLocal;
+          saveVaultNotes(serverNotes);
+          renderSavedNotesList();
+
+          if (r.data?.upstream_synced) {
+            return toast(isPinTarget ? 'Đã gỡ note ghim & xóa trên bot 📌' : 'Đã gỡ note kho & xóa trên bot 📦');
+          }
+          const reason = r.data?.upstream_error ? ` (${r.data.upstream_error})` : '';
+          return toast(
+            isPinTarget
+              ? `Đã gỡ note ghim trên web, chưa xác nhận xóa bot${reason}`
+              : `Đã gỡ note kho trên web; bot chưa hỗ trợ API xóa kho${reason}`
+          );
+        }
+      }
+
+      saveVaultNotes(nextLocal);
+      renderSavedNotesList();
+      toast(isPinTarget ? 'Đã gỡ note ghim 📌' : 'Đã gỡ note kho 📦');
+    }
+
+    async function pinNoteToGeneral() {
+      const u = normalizeUserKey(verifiedUser);
+      const text = document.getElementById('noteInput').value.trim();
+      if (!u) return toast('Chưa xác thực tài khoản');
+      if (!text) return toast('Nhập nội dung note trước nhé!');
+      const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/pinned-note`, {
+        method: 'POST',
+        body: JSON.stringify({
+          text,
+          theme: selectedPalette.id,
+          themeName: selectedPalette.name,
+          snow: noteSnowEnabled && globalSnowEnabled
+        })
+      });
+      if (!r.ok) return toast(r.data?.error || `Lỗi ghim đầu (HTTP ${r.status})`);
+
+      if (Array.isArray(r.data?.notes) && r.data.notes.length > 0) {
+        saveVaultNotes(r.data.notes);
+      } else {
+        const list = loadVaultNotes().filter(n => n.kind !== 'pinned');
+        list.unshift({
+          id: `pin_${u}`,
+          text,
+          theme: selectedPalette.id,
+          themeName: selectedPalette.name,
+          snow: noteSnowEnabled && globalSnowEnabled,
+          kind: 'pinned'
+        });
+        saveVaultNotes(list);
+      }
+      renderSavedNotesList();
+      toast(r.data?.upstream_synced ? 'Đã ghim đầu & đồng bộ bot 📌!' : 'Đã ghim đầu trên web (chưa xác nhận bot) 📌');
+    }
+
+    function openTrialModal() {
+      document.getElementById('trialUsername').value = verifiedUser || '';
+      document.getElementById('trialModal').classList.add('show');
+    }
+    function closeTrialModal() { document.getElementById('trialModal').classList.remove('show'); }
+
+    function openQrModal(planId, planName, priceText) {
+      selectedPlanId = planId; currentSessionId = '';
+      document.getElementById('qmTitle').textContent = `${planName} – ${priceText}`;
+      document.getElementById('qmDesc').textContent = 'Nhập @username hoặc link Locket để hệ thống tạo mã QR chuyển khoản.';
+      document.getElementById('qmUsername').value = verifiedUser || '';
+      document.getElementById('qrResultBox').classList.add('hidden');
+      document.getElementById('paidActionWrap').classList.add('hidden');
+      document.getElementById('paidWaitMsg').classList.add('hidden');
+      document.getElementById('qrModal').classList.add('show');
+    }
+    function closeQrModal() { document.getElementById('qrModal').classList.remove('show'); }
+    function closeActivatedModal() { document.getElementById('activatedModal').classList.remove('show'); }
+    function goToCustomFromModal() { closeActivatedModal(); setTab('custom'); }
+
+    async function callApi(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (verifiedPin || document.getElementById('userPin')?.value.trim()) {
+        headers['x-user-pin'] = verifiedPin || document.getElementById('userPin').value.trim();
+      }
+      if (adminPass) headers['x-admin-pass'] = adminPass;
+      const res = await fetch(url, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    function extractDnsTarget(dnsObj, username) {
+      if (currentDnsBlobUrl) { URL.revokeObjectURL(currentDnsBlobUrl); currentDnsBlobUrl = ''; }
+      currentDnsUrl = '';
+      currentDnsFilename = `${normalizeUserKey(username) || 'locket'}-dns.mobileconfig`;
+      if (!dnsObj || typeof dnsObj !== 'object') return false;
+      const candidateUrl = dnsObj.mobileconfig_url || dnsObj.dns_url || dnsObj.profile_url || dnsObj.download_url || dnsObj.url || dnsObj.link || '';
+      if (typeof candidateUrl === 'string' && /^https?:\/\//i.test(candidateUrl.trim())) {
+        currentDnsUrl = candidateUrl.trim();
+        document.getElementById('dnsReadyTitle').textContent = 'Hồ sơ DNS đã sẵn sàng tải';
+        document.getElementById('dnsReadySub').textContent = currentDnsUrl;
+        document.getElementById('dnsDownloadBox').classList.remove('hidden');
+        return true;
+      }
+      return false;
+    }
+
+    function triggerDnsDownload() {
+      const u = (document.getElementById('targetUser')?.value || verifiedUser || 'locket').trim();
+      if (currentDnsUrl) {
+        const a = document.createElement('a'); a.href = currentDnsUrl; a.target = '_blank'; a.rel = 'noopener'; a.download = currentDnsFilename;
+        document.body.appendChild(a); a.click(); a.remove(); return;
+      }
+      if (u) doGetDns(true); else toast('Chưa có hồ sơ DNS để tải');
+    }
+
+    async function generateQr() {
+      const username = document.getElementById('qmUsername').value.trim();
+      if (!username) return toast('Nhập @username hoặc link Locket trước nhé!');
+      const r = await callApi('/api/checkout/qr', { method: 'POST', body: JSON.stringify({ username, plan_id: selectedPlanId }) });
+      if (!r.ok) return toast(r.data?.error || 'Không tạo được mã QR');
+      currentSessionId = r.data.session_id;
+      document.getElementById('qrImg').src = r.data.qr_url;
+      document.getElementById('bankInfoBox').innerHTML = `
+        <div><b>Ngân hàng:</b> ${r.data.bank_id}</div>
+        <div><b>Số tài khoản:</b> ${r.data.bank_account}</div>
+        <div><b>Tên chủ tài khoản:</b> ${r.data.bank_owner}</div>
+        <div><b>Số tiền:</b> ${Number(r.data.amount).toLocaleString('vi-VN')}đ</div>
+        <div><b>Nội dung CK:</b> ${r.data.memo}</div>
+      `;
+      document.getElementById('paidWaitMsg').classList.add('hidden');
+      document.getElementById('qrResultBox').classList.remove('hidden');
+      document.getElementById('paidActionWrap').classList.remove('hidden');
+      toast('Đã tạo mã QR thanh toán');
+    }
+
+    function renderCompletedCard(data) {
+      if (data.guide_video_url) currentGuideUrl = data.guide_video_url;
+      extractDnsTarget(data.dns, data.username);
+      closeQrModal(); closeTrialModal();
+      document.getElementById('targetUser').value = data.username;
+      document.getElementById('userPin').value = data.pin || '';
+      unlockCustomArea(data.username, data.pin || '');
+      document.getElementById('modalOrderCode').textContent = `Mã đơn: ${data.order_code}`;
+      document.getElementById('modalPinBadge').textContent = `Mã PIN: ${data.pin || '-'}`;
+      document.getElementById('activatedModal').classList.add('show');
+    }
+
+    async function activateTrial() {
+      const username = document.getElementById('trialUsername').value.trim();
+      if (!username) return toast('Nhập @username hoặc link Locket trước nhé!');
+      const r = await callApi('/api/trial/activate', { method: 'POST', body: JSON.stringify({ username }) });
+      if (!r.ok) return toast(r.data?.error || `Lỗi kích hoạt dùng thử (${r.status})`);
+      toast('Đã kích hoạt dùng thử & cấp mã PIN!'); renderCompletedCard(r.data);
+    }
+
+    async function confirmPaid() {
+      if (!currentSessionId) return toast('Vui lòng tạo mã QR trước');
+      const r = await callApi('/api/checkout/paid', { method: 'POST', body: JSON.stringify({ session_id: currentSessionId }) });
+      if (r.status === 202 || r.data?.paid === false) {
+        const box = document.getElementById('paidWaitMsg');
+        box.textContent = r.data?.message || 'Hệ thống đang kiểm tra đơn hàng, vui lòng liên hệ Admin để nhận hỗ trợ.';
+        box.classList.remove('hidden'); return;
+      }
+      if (!r.ok) return toast(r.data?.error || 'Hệ thống đang kiểm tra đơn hàng, vui lòng liên hệ Admin để nhận hỗ trợ.');
+      toast('Đã xác nhận thanh toán & cấp mã đơn!'); renderCompletedCard(r.data);
+    }
+
+    function openGuideDrive() {
+      if (currentGuideUrl) window.open(currentGuideUrl, '_blank', 'noopener');
+      else toast('Chưa cấu hình GUIDE_VIDEO_URL trên server');
+    }
+
+    function getCredsOrWarn() {
+      const u = document.getElementById('targetUser').value.trim();
+      const p = document.getElementById('userPin').value.trim();
+      if (!u) { toast('Nhập @username hoặc link Locket!'); return null; }
+      if (!p && !adminPass) { toast('Nhập mã PIN để mở khóa!'); return null; }
+      return { u, p };
+    }
+
+    function unlockCustomArea(u, p) {
+      verifiedUser = u; verifiedPin = p;
+      document.getElementById('activeUserLabel').textContent = u;
+      document.getElementById('customFeaturesArea').classList.remove('hidden');
+      document.getElementById('savedCountLabel').textContent = String(loadVaultNotes().length);
+      selectCustomSection('notes');
+      syncNotesFromServer();
+      doLoadApps(false);
+    }
+
+    function resetLookup() {
+      verifiedUser = ''; verifiedPin = ''; currentDnsUrl = '';
+      document.getElementById('targetUser').value = '';
+      document.getElementById('userPin').value = '';
+      document.getElementById('dnsDownloadBox').classList.add('hidden');
+      document.getElementById('customFeaturesArea').classList.add('hidden');
+    }
+
+    async function doLookup() {
+      const c = getCredsOrWarn(); if (!c) return;
+      const r = await callApi(`/api/lookup?input=${encodeURIComponent(c.u)}`);
+      if (r.ok) { toast('Đã mở khóa công cụ tùy chỉnh!'); unlockCustomArea(c.u, c.p); }
+      else toast(r.data?.error || `Lỗi (${r.status})`);
+    }
+
+    async function doGetDns(autoDownload = false) {
+      const c = getCredsOrWarn(); if (!c) return;
+      const r = await callApi(`/api/accounts/${encodeURIComponent(c.u)}/dns`);
+      if (!r.ok) return toast(r.data?.error || `Lỗi (${r.status})`);
+      const found = extractDnsTarget(r.data, c.u);
+      toast(found ? 'Đã lấy hồ sơ DNS — bấm tải về ngay!' : 'Đã tải hồ sơ DNS');
+      if (found && autoDownload) triggerDnsDownload();
+    }
+
+    async function doRotateDns() {
+      const c = getCredsOrWarn(); if (!c) return;
+      const r = await callApi(`/api/accounts/${encodeURIComponent(c.u)}/dns/rotate`, { method: 'POST' });
+      if (!r.ok) return toast(r.data?.error || `Lỗi (${r.status})`);
+      const found = extractDnsTarget(r.data, c.u);
+      if (found) toast('Đã xoay mới & sẵn sàng tải DNS!');
+      else { await doGetDns(false); toast('Đã xoay mới link DNS'); }
+    }
+
+    function parseAppEnabled(rawData, app) {
+      const entry = rawData?.apps?.[app] ?? rawData?.bonus_apps?.[app] ?? rawData?.[app];
+      if (typeof entry === 'boolean') return entry;
+      if (entry && typeof entry === 'object') {
+        if (typeof entry.enabled === 'boolean') return entry.enabled;
+        if (typeof entry.active === 'boolean') return entry.active;
+      }
+      return true;
+    }
+
+    function renderAppRow(appObj, enabled) {
+      const row = document.createElement('div'); row.className = 'list-row';
+      const titleEl = document.createElement('div'); titleEl.className = 'app-title'; titleEl.textContent = appObj.label;
+      const label = document.createElement('label'); label.className = 'wide-switch';
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = Boolean(enabled);
+      const track = document.createElement('span'); track.className = 'wide-track'; track.textContent = enabled ? 'Đang bật' : 'Đang tắt';
+      checkbox.addEventListener('change', () => {
+        const nextState = checkbox.checked;
+        track.textContent = nextState ? 'Đang bật' : 'Đang tắt';
+        doToggleApp(appObj, nextState, checkbox, track);
+      });
+      label.appendChild(checkbox); label.appendChild(track);
+      row.appendChild(titleEl); row.appendChild(label);
+      return row;
+    }
+
+    async function doLoadApps(showToast = false) {
+      const u = normalizeUserKey(verifiedUser);
+      if (!u) return showToast && toast('Chưa xác thực tài khoản');
+      const wrap = document.getElementById('appsList');
+      wrap.innerHTML = `<div class="panel-sub">Đang tải trạng thái 5 app...</div>`;
+
+      const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/bonus-apps?_t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      wrap.innerHTML = '';
+      if (!r.ok) {
+        wrap.innerHTML = `<div class="panel-sub">${r.data?.error || 'Không tải được trạng thái app.'}</div>`;
+        if (showToast) toast(r.data?.error || `Lỗi tải app (HTTP ${r.status})`);
+        return;
+      }
+      BONUS_APPS.forEach(appObj => wrap.appendChild(renderAppRow(appObj, parseAppEnabled(r.data, appObj.key))));
+      if (showToast) toast('Đã cập nhật trạng thái Bộ 5 App VIP');
+    }
+
+    async function enableAllBonusApps() {
+      const u = normalizeUserKey(verifiedUser);
+      if (!u) return toast('Chưa xác thực tài khoản');
+      const btn = document.getElementById('btnEnableAllApps');
+      const wrap = document.getElementById('appsList');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Đang bật 5 app...';
+      }
+      wrap.innerHTML = `<div class="panel-sub">Đang bật lại toàn bộ 5 app VIP...</div>`;
+
+      const results = await Promise.all(
+        BONUS_APPS.map(appObj =>
+          callApi(`/api/accounts/${encodeURIComponent(u)}/bonus-apps/${appObj.key}`, {
+            method: 'PUT',
+            body: JSON.stringify({ enabled: true })
+          })
+        )
+      );
+
+      const failed = results.filter(r => !r.ok);
+      wrap.innerHTML = '';
+      BONUS_APPS.forEach((appObj, idx) => {
+        const enabled = results[idx]?.ok ? true : false;
+        wrap.appendChild(renderAppRow(appObj, enabled));
+      });
+
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ Bật lại tất cả 5 app';
+      }
+
+      if (failed.length === 0) {
+        toast('Đã bật lại tất cả 5 app VIP ✅');
+      } else {
+        toast(`Đã bật ${5 - failed.length}/5 app (lỗi HTTP ${failed[0].status})`);
+      }
+    }
+
+    async function doToggleApp(appObj, enabled, checkboxEl, trackEl) {
+      const u = normalizeUserKey(verifiedUser); if (!u) return;
+      const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/bonus-apps/${appObj.key}`, {
+        method: 'PUT', body: JSON.stringify({ enabled })
+      });
+      if (!r.ok) {
+        const revert = !enabled;
+        if (checkboxEl) checkboxEl.checked = revert;
+        if (trackEl) trackEl.textContent = revert ? 'Đang bật' : 'Đang tắt';
+        toast(r.data?.error || `Lỗi (${r.status})`); return;
+      }
+      toast(`${enabled ? 'Đã bật' : 'Đã tắt'} ${appObj.label}`);
+    }
+
+    function showAdminArea(logged) {
+      document.getElementById('adminLoginCard').classList.toggle('hidden', logged);
+      document.getElementById('adminArea').classList.toggle('hidden', !logged);
+      if (logged) { adminLoadPins(); adminLoadPending(); }
+    }
+
+    async function adminLogin() {
+      const pass = document.getElementById('adminPassInput').value.trim();
+      if (!pass) return toast('Nhập mật khẩu Admin!');
+      adminPass = pass;
+      const r = await callApi('/api/admin/pins');
+      if (!r.ok) { adminPass = ''; return toast('Sai mật khẩu Admin!'); }
+      sessionStorage.setItem('admin_pass', pass); toast('Đăng nhập Admin thành công!'); showAdminArea(true);
+    }
+
+    function adminLogout() {
+      adminPass = ''; sessionStorage.removeItem('admin_pass');
+      document.getElementById('adminPassInput').value = ''; showAdminArea(false);
+    }
+
+    async function adminLoadMe() {
+      const r = await callApi('/api/admin/me');
+      const el = document.getElementById('adminMeText'); el.classList.remove('hidden');
+      if (r.ok) {
+        el.textContent = JSON.stringify(r.data); toast('Đã cập nhật thông tin hệ thống');
+      } else { el.textContent = r.data?.error || `Lỗi (${r.status})`; toast(el.textContent); }
+    }
+
+    async function adminLoadPending() {
+      const r = await callApi('/api/admin/pending');
+      const wrap = document.getElementById('pendingList'); wrap.innerHTML = '';
+      if (!r.ok) return;
+      const list = Object.values(r.data || {}).reverse();
+      if (list.length === 0) { wrap.innerHTML = `<div class="panel-sub">Không có yêu cầu nào đang chờ.</div>`; return; }
+      list.forEach(item => {
+        const row = document.createElement('div'); row.className = 'list-row';
+        row.innerHTML = `
+          <div>
+            <div class="app-title">@${item.username} • ${Number(item.amount).toLocaleString('vi-VN')}đ</div>
+            <div style="font-size:11.5px;color:#9fb3c8;">${item.plan_name} • ND: <b>${item.memo}</b></div>
+          </div>
+          <button class="mini-toggle on" onclick="adminApprovePending('${item.session_id}')">Xác nhận nhận tiền</button>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    async function adminApprovePending(sessionId) {
+      const r = await callApi(`/api/admin/pending/${encodeURIComponent(sessionId)}/approve`, { method: 'POST' });
+      if (r.ok) { toast(`Đã cấp mã đơn ${r.data.order_code} & PIN ${r.data.pin}`); adminLoadPending(); adminLoadPins(); }
+      else toast(r.data?.error || `Lỗi (${r.status})`);
+    }
+
+    async function adminCreateOrder(type) {
+      const username = document.getElementById('adminOrderUser').value.trim();
+      if (!username) return toast('Nhập username khách trước!');
+      const endpoint = type === 'trial' ? '/api/trials' : '/api/orders';
+      const body = type === 'trial' ? { username } : { username, plan_id: type };
+      const r = await callApi(endpoint, { method: 'POST', body: JSON.stringify(body) });
+      toast(r.ok ? `Đã kích hoạt thành công${r.data?.pin ? ` (PIN: ${r.data.pin})` : ''}!` : (r.data?.error || `Lỗi (${r.status})`));
+      if (r.ok) adminLoadPins();
+    }
+
+    function randomPin() { document.getElementById('pinValue').value = String(Math.floor(1000 + Math.random() * 9000)); }
+
+    async function adminSavePin() {
+      const username = document.getElementById('pinUsername').value.trim();
+      const pin = document.getElementById('pinValue').value.trim();
+      if (!username || !pin) return toast('Nhập đủ username và mã PIN!');
+      const r = await callApi('/api/admin/pins', { method: 'POST', body: JSON.stringify({ username, pin }) });
+      if (r.ok) {
+        toast(`Đã cấp PIN ${pin} cho ${username}`);
+        document.getElementById('pinUsername').value = ''; document.getElementById('pinValue').value = '';
+        adminLoadPins();
+      } else toast(r.data?.error || `Lỗi (${r.status})`);
+    }
+
+    async function adminLoadPins() {
+      const r = await callApi('/api/admin/pins');
+      const wrap = document.getElementById('pinsList'); wrap.innerHTML = '';
+      if (!r.ok) { wrap.innerHTML = `<div class="panel-sub">Không tải được danh sách PIN.</div>`; return; }
+      const entries = Object.entries(r.data || {});
+      if (entries.length === 0) { wrap.innerHTML = `<div class="panel-sub">Chưa cấp mã PIN nào.</div>`; return; }
+      entries.forEach(([u, pin]) => {
+        const row = document.createElement('div'); row.className = 'list-row';
+        row.innerHTML = `
+          <div>
+            <div class="app-title">@${u}</div>
+            <div style="font-size:11.5px;color:#34d399;">PIN: <b>${pin}</b></div>
+          </div>
+          <button class="btn-danger" onclick="adminDeletePin('${u}')">Xóa</button>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    async function adminDeletePin(u) {
+      const r = await callApi(`/api/admin/pins/${encodeURIComponent(u)}`, { method: 'DELETE' });
+      if (r.ok) { toast(`Đã xóa PIN của @${u}`); adminLoadPins(); }
+      else toast(r.data?.error || `Lỗi (${r.status})`);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "locket-api-web",
+  "version": "1.0.0",
+  "description": "Locket Gold Studio web interface with Express and PostgreSQL",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.13.1"
+  }
+}

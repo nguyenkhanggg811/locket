@@ -20,11 +20,11 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
 const UPSTREAM_API_BASE = (process.env.UPSTREAM_API_BASE || '').replace(/\/+$/, '');
 const UPSTREAM_API_KEY = process.env.UPSTREAM_API_KEY || '';
 const UPSTREAM_NOTES_PATH = process.env.UPSTREAM_NOTES_PATH || '/accounts/{username}/notes';
-const UPSTREAM_VAULT_PATH = process.env.UPSTREAM_VAULT_PATH || '/accounts/{username}/notes/vault';
-const UPSTREAM_VAULT_DELETE_PATH = process.env.UPSTREAM_VAULT_DELETE_PATH || '';
+const UPSTREAM_VAULT_PATH = process.env.UPSTREAM_VAULT_PATH || '/accounts/{username}/notes';
+const UPSTREAM_VAULT_DELETE_PATH = process.env.UPSTREAM_VAULT_DELETE_PATH || '/accounts/{username}/notes/{noteId}';
 const UPSTREAM_PIN_PATH = process.env.UPSTREAM_PIN_PATH || '/accounts/{username}/pinned-note';
-const UPSTREAM_PIN_DELETE_PATH = process.env.UPSTREAM_PIN_DELETE_PATH || '';
-const UPSTREAM_WALLET_PATH = process.env.UPSTREAM_WALLET_PATH || '';
+const UPSTREAM_PIN_DELETE_PATH = process.env.UPSTREAM_PIN_DELETE_PATH || '/accounts/{username}/pinned-note';
+const UPSTREAM_WALLET_PATH = process.env.UPSTREAM_WALLET_PATH || '/me';
 const UPSTREAM_FRAMES_PATH = process.env.UPSTREAM_FRAMES_PATH || '/accounts/{username}/frames';
 
 const BANK_CONFIG = {
@@ -181,18 +181,24 @@ async function fetchUpstreamWallet() {
   return { wallet: null, error: lastErr, endpoint: lastEp };
 }
 
-/* Giữ nguyên luồng kho riêng đồng bộ bot */
+/* Kho Note riêng đồng bộ bot */
 async function postUpstreamVault(key, payload) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
-  const candidates = [UPSTREAM_VAULT_PATH, UPSTREAM_NOTES_PATH, '/accounts/{username}/vault-notes', '/accounts/{username}/custom-notes'].filter(Boolean);
+  const candidates = [UPSTREAM_VAULT_PATH, UPSTREAM_NOTES_PATH, '/accounts/{username}/notes'].filter(Boolean);
   let lastStatus = 502;
-  let lastText = '';
   for (const tpl of candidates) {
     const url = buildUpstreamUrl(tpl, key);
     try {
-      const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(payload) });
+      const up = await fetchUpstreamJson(url, {
+        method: 'POST',
+        body: JSON.stringify({
+          text: payload.text,
+          theme: payload.theme || 'random',
+          snow: Boolean(payload.snow)
+        })
+      });
       if (up.ok) return { ok: true, status: up.status, url, data: up.data };
-      lastStatus = up.status; lastText = up.rawText || '';
+      lastStatus = up.status;
       if (up.status !== 404 && up.status !== 405) break;
     } catch (err) {
       return { ok: false, status: 502, error: err.message };
@@ -203,14 +209,12 @@ async function postUpstreamVault(key, payload) {
 
 async function deleteUpstreamVault(key, noteId, noteText = '') {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
-  const candidates = [];
-  if (UPSTREAM_VAULT_DELETE_PATH) candidates.push({ method: 'DELETE', tpl: UPSTREAM_VAULT_DELETE_PATH, body: null });
-  candidates.push(
-    { method: 'DELETE', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
+  const candidates = [
+    { method: 'DELETE', tpl: UPSTREAM_VAULT_DELETE_PATH, body: null },
     { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
     { method: 'DELETE', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}?id=${encodeURIComponent(noteId)}`, body: null },
     { method: 'POST', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/delete`, body: { id: noteId, text: noteText } }
-  );
+  ].filter((c) => c.tpl);
   let lastStatus = 502;
   for (const c of candidates) {
     const url = buildUpstreamUrl(c.tpl, key, { noteId });
@@ -226,54 +230,60 @@ async function deleteUpstreamVault(key, noteId, noteText = '') {
   return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}` };
 }
 
-/* Fix riêng luồng ghi chú ghim */
+/* Ghi chú ghim đồng bộ thẳng bot (/accounts/{username}/pinned-note) */
 async function postUpstreamPinned(key, body) {
+  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const payload = {
+    text: body.text,
+    theme: body.theme || 'random',
+    snow: Boolean(body.snow)
+  };
   const candidates = [
     UPSTREAM_PIN_PATH,
-    '/accounts/{username}/pinned-note',
-    '/accounts/{username}/pin',
-    '/accounts/{username}/notes/pin'
-  ];
+    '/accounts/{username}/pinned-note'
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
   let lastStatus = 502;
   let lastText = '';
   for (const tpl of candidates) {
     const url = buildUpstreamUrl(tpl, key);
     try {
-      const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(body) });
+      const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(payload) });
       if (up.ok) return { ok: true, url, status: up.status, data: up.data };
-      lastStatus = up.status; lastText = up.rawText || '';
-      if (up.status !== 404 && up.status !== 405) break;
-    } catch (err) {
-      return { ok: false, status: 502, text: err.message };
-    }
-  }
-  return { ok: false, status: lastStatus, text: lastText };
-}
-
-async function deleteUpstreamPinned(key) {
-  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
-  const candidates = [
-    { method: 'DELETE', tpl: UPSTREAM_PIN_DELETE_PATH || UPSTREAM_PIN_PATH },
-    { method: 'DELETE', tpl: '/accounts/{username}/pinned-note' },
-    { method: 'POST', tpl: '/accounts/{username}/pinned-note/delete' },
-    { method: 'POST', tpl: '/accounts/{username}/unpin' }
-  ].filter((c) => c.tpl);
-  let lastStatus = 502;
-  for (const c of candidates) {
-    const url = buildUpstreamUrl(c.tpl, key);
-    try {
-      const up = await fetchUpstreamJson(url, { method: c.method });
-      if (up.ok) return { ok: true, url, status: up.status };
       lastStatus = up.status;
+      lastText = up.data?.error || up.data?.message || up.rawText || `HTTP ${up.status}`;
       if (up.status !== 404 && up.status !== 405) break;
     } catch (err) {
       return { ok: false, status: 502, error: err.message };
     }
   }
-  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}` };
+  return { ok: false, status: lastStatus, error: lastText || `HTTP ${lastStatus}` };
 }
 
-/* Giữ nguyên luồng khung Photobooth đồng bộ bot */
+async function deleteUpstreamPinned(key) {
+  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const candidates = [
+    UPSTREAM_PIN_DELETE_PATH,
+    UPSTREAM_PIN_PATH,
+    '/accounts/{username}/pinned-note'
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
+  let lastStatus = 502;
+  let lastText = '';
+  for (const tpl of candidates) {
+    const url = buildUpstreamUrl(tpl, key);
+    try {
+      const up = await fetchUpstreamJson(url, { method: 'DELETE' });
+      if (up.ok) return { ok: true, url, status: up.status };
+      lastStatus = up.status;
+      lastText = up.data?.error || up.data?.message || up.rawText || `HTTP ${up.status}`;
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      return { ok: false, status: 502, error: err.message };
+    }
+  }
+  return { ok: false, status: lastStatus, error: lastText || `HTTP ${lastStatus}` };
+}
+
+/* Khung Photobooth đồng bộ bot */
 async function postUpstreamFrame(key, frame) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
   const url = buildUpstreamUrl(UPSTREAM_FRAMES_PATH, key);
@@ -469,11 +479,14 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
   const noteId = String(req.params.noteId || '').trim();
-  const isPinTarget = noteId === `pin_${key}` || noteId.startsWith('pin_') || noteId === '__pinned__';
+  let isPinTarget = noteId === `pin_${key}` || noteId.startsWith('pin_') || noteId === '__pinned__';
   let noteText = '';
-  if (pool && !isPinTarget) {
-    const found = await pool.query('SELECT text FROM notes WHERE username = $1 AND id = $2 LIMIT 1', [key, noteId]);
-    noteText = found.rows[0]?.text || '';
+  if (pool) {
+    const found = await pool.query('SELECT text, kind FROM notes WHERE username = $1 AND id = $2 LIMIT 1', [key, noteId]);
+    if (found.rows[0]) {
+      noteText = found.rows[0].text || '';
+      if (found.rows[0].kind === 'pinned') isPinTarget = true;
+    }
   }
   const upRes = UPSTREAM_API_BASE
     ? (isPinTarget ? await deleteUpstreamPinned(key) : await deleteUpstreamVault(key, noteId, noteText))
@@ -498,9 +511,7 @@ app.post('/api/accounts/:username/pinned-note', async (req, res) => {
   const theme = String(req.body?.theme || 'random');
   const themeName = String(req.body?.themeName || theme);
   const snow = Boolean(req.body?.snow);
-  const up = UPSTREAM_API_BASE
-    ? await postUpstreamPinned(key, { text, theme, themeName, snow })
-    : { ok: false, text: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const up = await postUpstreamPinned(key, { text, theme, snow });
   const now = Date.now();
   const pinned = { text, theme, themeName, snow, updated_at: now };
   if (pool) {
@@ -510,7 +521,19 @@ app.post('/api/accounts/:username/pinned-note', async (req, res) => {
     await pool.query(`INSERT INTO notes (id, username, text, theme, theme_name, snow, kind, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,'pinned','web',$7)`, [`pin_${key}`, key, text, theme, themeName, snow, now]);
   }
   const merged = await mergeAndPersistNotes(key, null);
-  res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : (up.text || `HTTP ${up.status}`), pinned_note: pinned, notes: merged });
+  res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, pinned_note: pinned, notes: merged });
+});
+
+app.delete('/api/accounts/:username/pinned-note', async (req, res) => {
+  const key = normalizeUser(req.params.username);
+  if (!(await authorizeAccount(req, res, key))) return;
+  const up = await deleteUpstreamPinned(key);
+  if (pool) {
+    await pool.query(`DELETE FROM notes WHERE username = $1 AND (id LIKE 'pin_%' OR kind = 'pinned')`, [key]);
+    await pool.query('UPDATE accounts SET pinned_note = NULL WHERE username = $1', [key]);
+  }
+  const r = pool ? await pool.query(`SELECT * FROM notes WHERE username = $1 ORDER BY (kind = 'pinned') DESC, created_at DESC LIMIT 20`, [key]) : { rows: [] };
+  res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, notes: r.rows });
 });
 
 app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {

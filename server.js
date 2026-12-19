@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
@@ -20,7 +20,11 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
 const UPSTREAM_API_BASE = (process.env.UPSTREAM_API_BASE || '').replace(/\/+$/, '');
 const UPSTREAM_API_KEY = process.env.UPSTREAM_API_KEY || '';
 const UPSTREAM_NOTES_PATH = process.env.UPSTREAM_NOTES_PATH || '/accounts/{username}/notes';
+const UPSTREAM_VAULT_PATH = process.env.UPSTREAM_VAULT_PATH || '/accounts/{username}/notes/vault';
+const UPSTREAM_VAULT_DELETE_PATH = process.env.UPSTREAM_VAULT_DELETE_PATH || '';
 const UPSTREAM_PIN_PATH = process.env.UPSTREAM_PIN_PATH || '/accounts/{username}/pinned-note';
+const UPSTREAM_PIN_DELETE_PATH = process.env.UPSTREAM_PIN_DELETE_PATH || '';
+const UPSTREAM_WALLET_PATH = process.env.UPSTREAM_WALLET_PATH || '';
 
 const BANK_CONFIG = {
   bank_id: process.env.BANK_ID || 'MB',
@@ -76,6 +80,17 @@ async function initDb() {
     );
     ALTER TABLE notes ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'vault';
     CREATE INDEX IF NOT EXISTS idx_notes_username_created ON notes (username, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS photobooth_frames (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      name TEXT NOT NULL,
+      slot_count INT NOT NULL DEFAULT 2,
+      image_data TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'file',
+      created_at BIGINT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_pb_frames_user ON photobooth_frames (username, created_at DESC);
   `);
 }
 
@@ -140,60 +155,190 @@ async function authorizeAccount(req, res, username) {
   return true;
 }
 
-function buildUpstreamUrl(template, username) {
-  const replaced = template.replace('{username}', encodeURIComponent(username));
+function buildUpstreamUrl(template, username, extra = {}) {
+  let replaced = template.replace('{username}', encodeURIComponent(username));
+  if (extra.noteId !== undefined) {
+    replaced = replaced.replace('{noteId}', encodeURIComponent(extra.noteId));
+  }
   return `${UPSTREAM_API_BASE}${replaced.startsWith('/') ? '' : '/'}${replaced}`;
 }
 
-async function callUpstreamNotes(method, username, body = null, noteId = '') {
-  if (!UPSTREAM_API_BASE) return null;
-  let url = buildUpstreamUrl(UPSTREAM_NOTES_PATH, username);
-  if (noteId) url = `${url.replace(/\/+$/, '')}/${encodeURIComponent(noteId)}`;
-
-  const res = await fetch(url, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(UPSTREAM_API_KEY ? { Authorization: `Bearer ${UPSTREAM_API_KEY}` } : {})
-    },
-    ...(body ? { body: JSON.stringify(body) } : {})
-  });
-  const text = await res.text();
-  let data = null;
+async function fetchUpstreamJson(url, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    data = JSON.parse(text);
-  } catch {
-    data = { raw: text };
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(UPSTREAM_API_KEY ? { Authorization: `Bearer ${UPSTREAM_API_KEY}` } : {}),
+        ...(options.headers || {})
+      }
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { raw: text };
+    }
+    return { ok: res.ok, status: res.status, data, rawText: text };
+  } finally {
+    clearTimeout(timer);
   }
-  return { ok: res.ok, status: res.status, data };
+}
+
+async function fetchUpstreamWallet() {
+  if (!UPSTREAM_API_BASE) {
+    return { wallet: null, error: 'Thiếu UPSTREAM_API_BASE', endpoint: '' };
+  }
+  const candidates = [
+    UPSTREAM_WALLET_PATH,
+    '/me',
+    '/wallet',
+    '/balance',
+    '/account/balance',
+    '/user/balance'
+  ].filter(Boolean);
+
+  let lastErr = 'Không tìm thấy endpoint ví trên upstream';
+  let lastEp = '';
+
+  for (const tpl of candidates) {
+    const url = `${UPSTREAM_API_BASE}${tpl.startsWith('/') ? '' : '/'}${tpl}`;
+    lastEp = url;
+    try {
+      const up = await fetchUpstreamJson(url, { method: 'GET' });
+      if (up.ok) {
+        return { wallet: up.data, error: null, endpoint: url };
+      }
+      lastErr = `HTTP ${up.status}`;
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      lastErr = err?.name === 'AbortError' ? 'Timeout' : err.message;
+    }
+  }
+  return { wallet: null, error: lastErr, endpoint: lastEp };
+}
+
+async function postUpstreamVault(key, payload) {
+  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const candidates = [
+    UPSTREAM_VAULT_PATH,
+    UPSTREAM_NOTES_PATH,
+    '/accounts/{username}/vault-notes',
+    '/accounts/{username}/custom-notes'
+  ].filter(Boolean);
+
+  let lastStatus = 502;
+  let lastText = '';
+  for (const tpl of candidates) {
+    const url = buildUpstreamUrl(tpl, key);
+    try {
+      const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(payload) });
+      if (up.ok) return { ok: true, status: up.status, url, data: up.data };
+      lastStatus = up.status;
+      lastText = up.rawText || '';
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      return { ok: false, status: 502, error: err.message };
+    }
+  }
+  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}${lastText ? `: ${lastText.slice(0, 80)}` : ''}` };
+}
+
+async function deleteUpstreamVault(key, noteId, noteText = '') {
+  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+
+  const candidates = [];
+  if (UPSTREAM_VAULT_DELETE_PATH) {
+    candidates.push({ method: 'DELETE', tpl: UPSTREAM_VAULT_DELETE_PATH, body: null });
+  }
+  candidates.push(
+    { method: 'DELETE', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
+    { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
+    { method: 'DELETE', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}?id=${encodeURIComponent(noteId)}`, body: null },
+    { method: 'POST', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/delete`, body: { id: noteId, text: noteText } },
+    { method: 'POST', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}/delete`, body: { id: noteId, text: noteText } }
+  );
+
+  let lastStatus = 502;
+  let lastText = '';
+  for (const c of candidates) {
+    const url = buildUpstreamUrl(c.tpl, key, { noteId });
+    try {
+      const up = await fetchUpstreamJson(url, {
+        method: c.method,
+        ...(c.body ? { body: JSON.stringify(c.body) } : {})
+      });
+      if (up.ok) return { ok: true, status: up.status, url };
+      lastStatus = up.status;
+      lastText = up.rawText || '';
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      return { ok: false, status: 502, error: err.message };
+    }
+  }
+  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}${lastText ? `: ${lastText.slice(0, 80)}` : ''}` };
 }
 
 async function deleteUpstreamPinned(key) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+
+  const candidates = [];
+  if (UPSTREAM_PIN_DELETE_PATH) {
+    candidates.push({ method: 'DELETE', tpl: UPSTREAM_PIN_DELETE_PATH });
+  }
+  candidates.push(
+    { method: 'DELETE', tpl: UPSTREAM_PIN_PATH },
+    { method: 'DELETE', tpl: '/accounts/{username}/pin' },
+    { method: 'DELETE', tpl: '/accounts/{username}/notes/pin' },
+    { method: 'POST', tpl: `${UPSTREAM_PIN_PATH.replace(/\/+$/, '')}/delete` },
+    { method: 'POST', tpl: '/accounts/{username}/unpin' }
+  );
+
+  let lastStatus = 502;
+  let lastText = '';
+  for (const c of candidates) {
+    const url = buildUpstreamUrl(c.tpl, key);
+    try {
+      const up = await fetchUpstreamJson(url, { method: c.method });
+      if (up.ok) return { ok: true, url, status: up.status };
+      lastStatus = up.status;
+      lastText = up.rawText || '';
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      return { ok: false, status: 502, error: err.message };
+    }
+  }
+  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}${lastText ? `: ${lastText.slice(0, 80)}` : ''}` };
+}
+
+async function postUpstreamPinned(key, body) {
   const candidates = [
     UPSTREAM_PIN_PATH,
     '/accounts/{username}/pin',
-    '/accounts/{username}/notes/pin'
+    '/accounts/{username}/notes/pin',
+    '/accounts/{username}/notes'
   ];
   let lastStatus = 502;
   let lastText = '';
 
   for (const tpl of candidates) {
     const url = buildUpstreamUrl(tpl, key);
-    const up = await fetch(url, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(UPSTREAM_API_KEY ? { Authorization: `Bearer ${UPSTREAM_API_KEY}` } : {})
-      }
-    });
-    const text = await up.text();
-    if (up.ok) return { ok: true, url, status: up.status };
-    lastStatus = up.status;
-    lastText = text;
-    if (up.status !== 404 && up.status !== 405) break;
+    const payload = tpl.endsWith('/notes') ? { ...body, pinned: true, kind: 'pinned' } : body;
+    try {
+      const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(payload) });
+      if (up.ok) return { ok: true, url, status: up.status, text: up.rawText || '' };
+      lastStatus = up.status;
+      lastText = up.rawText || '';
+      if (up.status !== 404 && up.status !== 405) break;
+    } catch (err) {
+      return { ok: false, status: 502, text: err.message };
+    }
   }
-  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}: ${lastText.slice(0, 100)}` };
+  return { ok: false, status: lastStatus, text: lastText };
 }
 
 function extractUpstreamList(raw) {
@@ -301,36 +446,6 @@ async function mergeAndPersistNotes(username, upstreamItems = null) {
   return merged.slice(0, 20);
 }
 
-async function postUpstreamPinned(key, body) {
-  const candidates = [
-    UPSTREAM_PIN_PATH,
-    '/accounts/{username}/pin',
-    '/accounts/{username}/notes/pin',
-    '/accounts/{username}/notes'
-  ];
-  let lastStatus = 502;
-  let lastText = '';
-
-  for (const tpl of candidates) {
-    const url = buildUpstreamUrl(tpl, key);
-    const payload = tpl.endsWith('/notes') ? { ...body, pinned: true, kind: 'pinned' } : body;
-    const up = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(UPSTREAM_API_KEY ? { Authorization: `Bearer ${UPSTREAM_API_KEY}` } : {})
-      },
-      body: JSON.stringify(payload)
-    });
-    const text = await up.text();
-    if (up.ok) return { ok: true, url, text };
-    lastStatus = up.status;
-    lastText = text;
-    if (up.status !== 404 && up.status !== 405) break;
-  }
-  return { ok: false, status: lastStatus, text: lastText };
-}
-
 function buildDnsPayload(req, acc) {
   const baseUrl = `${req.protocol}://${req.get('host')}`;
   return {
@@ -414,7 +529,7 @@ app.get('/api/accounts/:username/notes-debug', async (req, res) => {
   }
   const url = buildUpstreamUrl(UPSTREAM_NOTES_PATH, key);
   try {
-    const up = await callUpstreamNotes('GET', key);
+    const up = await fetchUpstreamJson(url, { method: 'GET' });
     return res.json({ upstream_configured: true, url, status: up.status, ok: up.ok, body: up.data });
   } catch (err) {
     return res.status(500).json({ upstream_configured: true, url, error: err.message });
@@ -428,7 +543,7 @@ app.get('/api/accounts/:username/notes', async (req, res) => {
 
   if (UPSTREAM_API_BASE) {
     try {
-      const up = await callUpstreamNotes('GET', key);
+      const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_NOTES_PATH, key), { method: 'GET' });
       if (up?.ok) {
         const upItems = normalizeUpstreamNotes(up.data, key);
         const merged = await mergeAndPersistNotes(key, upItems);
@@ -463,17 +578,9 @@ app.post('/api/accounts/:username/notes', async (req, res) => {
     kind: 'vault'
   };
 
-  let upstreamOk = false;
-  let upstreamError = '';
-  if (UPSTREAM_API_BASE) {
-    try {
-      const up = await callUpstreamNotes('POST', key, payload);
-      upstreamOk = Boolean(up?.ok);
-      if (!up?.ok) upstreamError = `HTTP ${up?.status || 502}`;
-    } catch (err) {
-      upstreamError = err.message;
-    }
-  }
+  const upRes = await postUpstreamVault(key, payload);
+  const upstreamOk = Boolean(upRes.ok);
+  const upstreamError = upstreamOk ? undefined : (upRes.error || `HTTP ${upRes.status || 502}`);
 
   if (pool) {
     const countRes = await pool.query(
@@ -494,7 +601,7 @@ app.post('/api/accounts/:username/notes', async (req, res) => {
   res.status(201).json({
     ok: true,
     upstream_synced: upstreamOk,
-    upstream_error: upstreamError || undefined,
+    upstream_error: upstreamError,
     notes: merged
   });
 });
@@ -505,23 +612,21 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
   const noteId = String(req.params.noteId || '').trim();
   const isPinTarget = noteId === `pin_${key}` || noteId.startsWith('pin_') || noteId === '__pinned__';
 
+  let noteText = '';
+  if (pool && !isPinTarget) {
+    const found = await pool.query('SELECT text FROM notes WHERE username = $1 AND id = $2 LIMIT 1', [key, noteId]);
+    noteText = found.rows[0]?.text || '';
+  }
+
   let upstreamOk = false;
   let upstreamError = '';
 
   if (UPSTREAM_API_BASE) {
-    try {
-      if (isPinTarget) {
-        const pinRes = await deleteUpstreamPinned(key);
-        upstreamOk = pinRes.ok;
-        if (!pinRes.ok) upstreamError = pinRes.error || `HTTP ${pinRes.status}`;
-      } else {
-        const up = await callUpstreamNotes('DELETE', key, null, noteId);
-        upstreamOk = Boolean(up?.ok);
-        if (!up?.ok) upstreamError = `HTTP ${up?.status || 502}`;
-      }
-    } catch (err) {
-      upstreamError = err.message;
-    }
+    const upRes = isPinTarget
+      ? await deleteUpstreamPinned(key)
+      : await deleteUpstreamVault(key, noteId, noteText);
+    upstreamOk = Boolean(upRes.ok);
+    if (!upRes.ok) upstreamError = upRes.error || `HTTP ${upRes.status || 502}`;
   } else {
     upstreamError = 'Chưa cấu hình UPSTREAM_API_BASE';
   }
@@ -565,13 +670,11 @@ app.post('/api/accounts/:username/pinned-note', async (req, res) => {
   let upstreamOk = false;
   let upstreamError = '';
   if (UPSTREAM_API_BASE) {
-    try {
-      const up = await postUpstreamPinned(key, { text, theme, themeName, snow, pinned: true, kind: 'pinned' });
-      upstreamOk = up.ok;
-      if (!up.ok) upstreamError = `HTTP ${up.status}: ${up.text.slice(0, 100)}`;
-    } catch (err) {
-      upstreamError = err.message;
-    }
+    const up = await postUpstreamPinned(key, { text, theme, themeName, snow, pinned: true, kind: 'pinned' });
+    upstreamOk = up.ok;
+    if (!up.ok) upstreamError = `HTTP ${up.status}${up.text ? `: ${up.text.slice(0, 80)}` : ''}`;
+  } else {
+    upstreamError = 'Chưa cấu hình UPSTREAM_API_BASE';
   }
 
   const now = Date.now();
@@ -589,6 +692,64 @@ app.post('/api/accounts/:username/pinned-note', async (req, res) => {
 
   const merged = await mergeAndPersistNotes(key, null);
   res.json({ ok: true, upstream_synced: upstreamOk, upstream_error: upstreamError || undefined, pinned_note: pinned, notes: merged });
+});
+
+app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {
+  const key = normalizeUser(req.params.username);
+  if (!(await authorizeAccount(req, res, key))) return;
+  if (!pool) return res.json({ frames: [] });
+  const r = await pool.query(
+    `SELECT id, username, name, slot_count, image_data, source, created_at
+     FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`,
+    [key]
+  );
+  res.json({ frames: r.rows });
+});
+
+app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
+  const key = normalizeUser(req.params.username);
+  if (!(await authorizeAccount(req, res, key))) return;
+  const name = String(req.body?.name || 'Khung ảnh custom').trim().slice(0, 32) || 'Khung ảnh custom';
+  const slotCount = [1, 2, 3, 4].includes(Number(req.body?.slot_count)) ? Number(req.body?.slot_count) : 2;
+  const imageData = String(req.body?.image_data || '');
+  const source = req.body?.source === 'drive' ? 'drive' : 'file';
+  if (!imageData.startsWith('data:image/') && !/^https?:\/\//i.test(imageData)) {
+    return res.status(400).json({ error: 'Thiếu dữ liệu ảnh PNG hợp lệ.' });
+  }
+  const id = String(req.body?.id || `pb_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
+  const createdAt = Date.now();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, key, name, slotCount, imageData, source, createdAt]
+    );
+  }
+  const r = pool
+    ? await pool.query(
+        `SELECT id, username, name, slot_count, image_data, source, created_at
+         FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`,
+        [key]
+      )
+    : { rows: [{ id, username: key, name, slot_count: slotCount, image_data: imageData, source, created_at: createdAt }] };
+  res.status(201).json({ ok: true, id, frames: r.rows });
+});
+
+app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res) => {
+  const key = normalizeUser(req.params.username);
+  if (!(await authorizeAccount(req, res, key))) return;
+  const frameId = String(req.params.frameId || '');
+  if (pool) {
+    await pool.query('DELETE FROM photobooth_frames WHERE username = $1 AND id = $2', [key, frameId]);
+  }
+  const r = pool
+    ? await pool.query(
+        `SELECT id, username, name, slot_count, image_data, source, created_at
+         FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`,
+        [key]
+      )
+    : { rows: [] };
+  res.json({ ok: true, frames: r.rows });
 });
 
 app.get('/api/dns/:username/:token.mobileconfig', async (req, res) => {
@@ -646,14 +807,38 @@ app.use('/api/admin', (req, res, next) => {
 });
 
 app.get('/api/admin/me', async (req, res) => {
-  if (!pool) return res.json({ db: false, sync: Boolean(UPSTREAM_API_BASE) });
-  const [p, pe, o, n] = await Promise.all([
+  const walletInfo = await fetchUpstreamWallet();
+  if (!pool) {
+    return res.json({
+      ok: true,
+      db: false,
+      sync: Boolean(UPSTREAM_API_BASE),
+      upstream_wallet: walletInfo.wallet,
+      upstream_error: walletInfo.error,
+      upstream_endpoint: walletInfo.endpoint
+    });
+  }
+
+  const [p, pe, o, n, f] = await Promise.all([
     pool.query('SELECT COUNT(*)::int AS c FROM pins'),
     pool.query('SELECT COUNT(*)::int AS c FROM pending_orders'),
     pool.query('SELECT COUNT(*)::int AS c FROM orders'),
-    pool.query('SELECT COUNT(*)::int AS c FROM notes')
+    pool.query('SELECT COUNT(*)::int AS c FROM notes'),
+    pool.query('SELECT COUNT(*)::int AS c FROM photobooth_frames')
   ]);
-  res.json({ db: true, sync: Boolean(UPSTREAM_API_BASE), pins: p.rows[0].c, pending: pe.rows[0].c, orders: o.rows[0].c, notes: n.rows[0].c });
+  res.json({
+    ok: true,
+    db: true,
+    sync: Boolean(UPSTREAM_API_BASE),
+    pins: p.rows[0].c,
+    pending: pe.rows[0].c,
+    orders: o.rows[0].c,
+    notes: n.rows[0].c,
+    photobooth_frames: f.rows[0].c,
+    upstream_wallet: walletInfo.wallet,
+    upstream_error: walletInfo.error,
+    upstream_endpoint: walletInfo.endpoint
+  });
 });
 
 app.get('/api/admin/pending', async (req, res) => {

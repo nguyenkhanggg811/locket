@@ -17,7 +17,6 @@ const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 const GUIDE_VIDEO_URL = process.env.GUIDE_VIDEO_URL || '';
 const DATABASE_URL = process.env.DATABASE_URL || '';
 
-// Theo chuẩn API v1.4
 const UPSTREAM_API_BASE = (process.env.UPSTREAM_API_BASE || 'https://caidat.xyz/api/v1').replace(/\/+$/, '');
 const UPSTREAM_API_KEY = process.env.UPSTREAM_API_KEY || '';
 const UPSTREAM_NOTES_PATH = process.env.UPSTREAM_NOTES_PATH || '/accounts/{username}/notes';
@@ -123,19 +122,21 @@ async function ensureAccount(username) {
   return acc;
 }
 
+// Bắt buộc kiểm tra PIN nghiêm ngặt: không cho bỏ qua nếu tài khoản đã có PIN hoặc thiếu PIN
 async function authorizeAccount(req, res, username) {
   if (isAdminRequest(req)) return true;
-  const expectedPin = await getPin(username);
   const providedPin = String(req.headers['x-user-pin'] || '').trim();
-  if (!expectedPin) {
-    if (UPSTREAM_API_BASE) {
-      res.status(401).json({ error: 'Tài khoản chưa được cấp mã PIN.' });
-      return false;
-    }
-    return true;
+  if (!providedPin) {
+    res.status(401).json({ error: 'Vui lòng nhập mã PIN để xác thực tài khoản.' });
+    return false;
   }
-  if (!providedPin || providedPin !== String(expectedPin)) {
-    res.status(401).json({ error: 'Mã PIN không đúng.' });
+  const expectedPin = await getPin(username);
+  if (!expectedPin) {
+    res.status(403).json({ error: 'Tài khoản chưa được cấp mã PIN. Vui lòng kích hoạt hoặc liên hệ Admin.' });
+    return false;
+  }
+  if (providedPin !== String(expectedPin)) {
+    res.status(401).json({ error: 'Mã PIN không đúng. Không thể chỉnh sửa tài khoản của người khác.' });
     return false;
   }
   return true;
@@ -205,7 +206,52 @@ function normalizeUpstreamBonusApps(raw) {
   return result;
 }
 
-/* Kho Note riêng: giữ nguyên luồng tạo, đồng bộ xoá chắc chắn trên bot */
+function extractUpstreamList(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  const out = [];
+  if (raw.pinned_note && typeof raw.pinned_note === 'object') out.push({ ...raw.pinned_note, kind: 'pinned' });
+  for (const k of ['notes', 'items', 'vault', 'custom_notes']) {
+    if (Array.isArray(raw[k])) out.push(...raw[k]);
+  }
+  if (out.length > 0) return out;
+  if (raw.data && typeof raw.data === 'object') return extractUpstreamList(raw.data);
+  return [];
+}
+
+function normalizeUpstreamNotes(raw, username = '') {
+  return extractUpstreamList(raw)
+    .slice(0, 20)
+    .map((item, i) => {
+      if (typeof item === 'string') {
+        return { id: `bot_${i}`, text: item, theme: 'random', theme_name: 'Random', snow: false, kind: 'vault', source: 'bot', created_at: Date.now() - i };
+      }
+      const isPinned = Boolean(item.pinned || item.is_pinned || item.kind === 'pinned' || item.type === 'pinned');
+      return {
+        id: String(item.id ?? item._id ?? item.uuid ?? item.note_id ?? (isPinned ? `pin_${username}` : `bot_${i}`)),
+        text: String(item.text ?? item.content ?? item.note ?? '').trim(),
+        theme: String(item.theme ?? 'random'),
+        theme_name: String(item.themeName ?? item.theme_name ?? item.theme ?? 'Random'),
+        snow: Boolean(item.snow),
+        kind: isPinned ? 'pinned' : 'vault',
+        source: 'bot',
+        created_at: Number(item.created_at ?? item.createdAt ?? Date.now() - i)
+      };
+    })
+    .filter((n) => n.text);
+}
+
+async function fetchUpstreamNotesList(key) {
+  if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return null;
+  try {
+    const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_NOTES_PATH, key), { method: 'GET' });
+    if (!up.ok) return null;
+    return normalizeUpstreamNotes(up.data, key);
+  } catch {
+    return null;
+  }
+}
+
 async function postUpstreamVault(key, payload) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
   const url = buildUpstreamUrl(UPSTREAM_VAULT_PATH, key);
@@ -225,64 +271,71 @@ async function postUpstreamVault(key, payload) {
   }
 }
 
-async function resolveUpstreamNoteId(key, noteId, noteText) {
-  if (!UPSTREAM_API_BASE) return noteId;
-  try {
-    const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_NOTES_PATH, key), { method: 'GET' });
-    if (!up.ok) return noteId;
-    const list = normalizeUpstreamNotes(up.data, key);
-    const byId = list.find((n) => String(n.id) === String(noteId));
-    if (byId) return byId.id;
-    if (noteText) {
-      const byText = list.find((n) => n.kind !== 'pinned' && n.text.trim() === noteText.trim());
-      if (byText) return byText.id;
-    }
-  } catch {}
-  return noteId;
-}
-
+// Xoá note riêng đồng bộ thật trên bot (thử khớp ID thật từ GET /notes, hỗ trợ nhiều kiểu route DELETE/POST)
 async function deleteUpstreamVault(key, noteId, noteText = '') {
-  if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
-  const targetId = await resolveUpstreamNoteId(key, noteId, noteText);
-  const candidates = [
-    { method: 'DELETE', tpl: UPSTREAM_VAULT_DELETE_PATH, body: null },
-    { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
-    { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}?id=${encodeURIComponent(targetId)}`, body: null },
-    { method: 'POST', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/delete`, body: { id: targetId, note_id: targetId, text: noteText } }
-  ].filter((c) => c.tpl);
+  if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return { ok: false, status: 0, error: 'Chưa cấu hình API Key upstream' };
+
+  const remoteNotes = await fetchUpstreamNotesList(key);
+  const candidateIds = new Set();
+  if (noteId) candidateIds.add(String(noteId));
+  if (Array.isArray(remoteNotes)) {
+    for (const rn of remoteNotes) {
+      if (rn.kind === 'pinned') continue;
+      if (String(rn.id) === String(noteId) || (noteText && rn.text.trim() === noteText.trim())) {
+        candidateIds.add(String(rn.id));
+      }
+    }
+  }
+
+  const idsToTry = Array.from(candidateIds);
+  if (idsToTry.length === 0) idsToTry.push(String(noteId || ''));
 
   let lastStatus = 502;
-  let lastErr = `HTTP ${lastStatus}`;
-  for (const c of candidates) {
-    const url = buildUpstreamUrl(c.tpl, key, { noteId: targetId });
-    try {
-      const up = await fetchUpstreamJson(url, {
-        method: c.method,
-        ...(c.body ? { body: JSON.stringify(c.body) } : {})
-      });
-      if (up.ok || up.status === 404) return { ok: true, status: up.status, url };
-      lastStatus = up.status;
-      lastErr = up.data?.error || up.data?.message || `HTTP ${up.status}`;
-      if (up.status !== 405) break;
-    } catch (err) {
-      return { ok: false, status: 502, error: err.message };
+  let lastErr = 'Bot không xoá được note';
+
+  for (const targetId of idsToTry) {
+    const routes = [
+      { method: 'DELETE', url: buildUpstreamUrl(UPSTREAM_VAULT_DELETE_PATH, key, { noteId: targetId }), body: null },
+      { method: 'DELETE', url: `${buildUpstreamUrl(UPSTREAM_NOTES_PATH, key)}/${encodeURIComponent(targetId)}`, body: null },
+      { method: 'DELETE', url: `${buildUpstreamUrl(UPSTREAM_NOTES_PATH, key)}?id=${encodeURIComponent(targetId)}`, body: null },
+      { method: 'POST', url: `${buildUpstreamUrl(UPSTREAM_VAULT_PATH, key)}/delete`, body: { id: targetId, note_id: targetId, text: noteText } }
+    ];
+    for (const r of routes) {
+      try {
+        const up = await fetchUpstreamJson(r.url, {
+          method: r.method,
+          ...(r.body ? { body: JSON.stringify(r.body) } : {})
+        });
+        if (up.ok || up.status === 404) {
+          // Xác nhận lại danh sách trên bot nếu có
+          const after = await fetchUpstreamNotesList(key);
+          if (Array.isArray(after)) {
+            const stillExists = after.some((n) => n.kind !== 'pinned' && (String(n.id) === targetId || (noteText && n.text.trim() === noteText.trim())));
+            if (stillExists) {
+              lastStatus = 409;
+              lastErr = 'Bot vẫn còn note sau khi gọi xoá';
+              continue;
+            }
+          }
+          return { ok: true, status: up.status, notes: after };
+        }
+        lastStatus = up.status;
+        lastErr = up.data?.error || up.data?.message || `HTTP ${up.status}`;
+      } catch (err) {
+        lastErr = err.message;
+      }
     }
   }
   return { ok: false, status: lastStatus, error: lastErr };
 }
 
-/* Ghi chú ghim đồng bộ bot */
 async function postUpstreamPinned(key, body) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
   const url = buildUpstreamUrl(UPSTREAM_PIN_PATH, key);
   try {
     const up = await fetchUpstreamJson(url, {
       method: 'POST',
-      body: JSON.stringify({
-        text: body.text,
-        theme: body.theme || 'random',
-        snow: Boolean(body.snow)
-      })
+      body: JSON.stringify({ text: body.text, theme: body.theme || 'random', snow: Boolean(body.snow) })
     });
     if (up.ok) return { ok: true, url, status: up.status, data: up.data };
     return { ok: false, status: up.status, error: up.data?.error || up.data?.message || up.rawText || `HTTP ${up.status}` };
@@ -303,7 +356,6 @@ async function deleteUpstreamPinned(key) {
   }
 }
 
-/* Khung Photobooth đồng bộ bot */
 function normalizeUpstreamFrames(raw, username) {
   const list = Array.isArray(raw)
     ? raw
@@ -369,39 +421,26 @@ async function deleteUpstreamFrame(key, frameId) {
   }
 }
 
-function extractUpstreamList(raw) {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  const out = [];
-  if (raw.pinned_note && typeof raw.pinned_note === 'object') out.push({ ...raw.pinned_note, kind: 'pinned' });
-  for (const k of ['notes', 'items', 'vault', 'custom_notes']) {
-    if (Array.isArray(raw[k])) out.push(...raw[k]);
+async function replaceDbNotes(username, notesList) {
+  if (!pool) return notesList.slice(0, 20);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM notes WHERE username = $1', [username]);
+    for (const n of notesList.slice(0, 20)) {
+      await client.query(
+        `INSERT INTO notes (id, username, text, theme, theme_name, snow, kind, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [n.id, username, n.text, n.theme || 'random', n.theme_name || n.themeName || 'Random', Boolean(n.snow), n.kind === 'pinned' ? 'pinned' : 'vault', n.source || 'web', Number(n.created_at || Date.now())]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
   }
-  if (out.length > 0) return out;
-  if (raw.data && typeof raw.data === 'object') return extractUpstreamList(raw.data);
-  return [];
-}
-
-function normalizeUpstreamNotes(raw, username = '') {
-  return extractUpstreamList(raw)
-    .slice(0, 20)
-    .map((item, i) => {
-      if (typeof item === 'string') {
-        return { id: `bot_${i}`, text: item, theme: 'random', theme_name: 'Random', snow: false, kind: 'vault', source: 'bot', created_at: Date.now() - i };
-      }
-      const isPinned = Boolean(item.pinned || item.is_pinned || item.kind === 'pinned' || item.type === 'pinned');
-      return {
-        id: String(item.id ?? item._id ?? item.uuid ?? (isPinned ? `pin_${username}` : `bot_${i}`)),
-        text: String(item.text ?? item.content ?? item.note ?? '').trim(),
-        theme: String(item.theme ?? 'random'),
-        theme_name: String(item.themeName ?? item.theme_name ?? item.theme ?? 'Random'),
-        snow: Boolean(item.snow),
-        kind: isPinned ? 'pinned' : 'vault',
-        source: 'bot',
-        created_at: Number(item.created_at ?? item.createdAt ?? Date.now() - i)
-      };
-    })
-    .filter((n) => n.text);
+  return notesList.slice(0, 20);
 }
 
 async function mergeAndPersistNotes(username, upstreamItems = null) {
@@ -415,28 +454,11 @@ async function mergeAndPersistNotes(username, upstreamItems = null) {
     for (const n of upstreamItems) byKey.set(n.kind === 'pinned' ? '__pinned__' : `${n.kind}:${n.text}`, n);
     for (const n of dbNotes) {
       const k = n.kind === 'pinned' ? '__pinned__' : `${n.kind}:${n.text}`;
-      if (!byKey.has(k)) byKey.set(k, n);
+      if (!byKey.has(k) && n.source !== 'bot') byKey.set(k, n);
     }
     merged = Array.from(byKey.values()).sort((a, b) => (b.kind === 'pinned') - (a.kind === 'pinned') || Number(b.created_at) - Number(a.created_at)).slice(0, 20);
   }
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('DELETE FROM notes WHERE username = $1', [username]);
-    for (const n of merged.slice(0, 20)) {
-      await client.query(
-        `INSERT INTO notes (id, username, text, theme, theme_name, snow, kind, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [n.id, username, n.text, n.theme || 'random', n.theme_name || n.themeName || 'Random', Boolean(n.snow), n.kind === 'pinned' ? 'pinned' : 'vault', n.source || 'web', Number(n.created_at || Date.now())]
-      );
-    }
-    await client.query('COMMIT');
-  } catch (e) {
-    await client.query('ROLLBACK');
-    throw e;
-  } finally {
-    client.release();
-  }
-  return merged.slice(0, 20);
+  return replaceDbNotes(username, merged);
 }
 
 function buildDnsPayload(req, acc) {
@@ -446,12 +468,28 @@ function buildDnsPayload(req, acc) {
 
 app.get('/api/config', (req, res) => res.json({ guide_video_url: GUIDE_VIDEO_URL, db_enabled: Boolean(pool), sync_enabled: Boolean(UPSTREAM_API_BASE), api_version: 'v1.4', max_frames_per_slot: MAX_FRAMES_PER_SLOT }));
 
+// Kiểm tra username + xác thực PIN bắt buộc trước khi mở tab Tùy chỉnh
+app.post('/api/auth/verify', async (req, res) => {
+  const key = normalizeUser(req.body?.username);
+  const pin = String(req.body?.pin || '').trim();
+  if (!key) return res.status(400).json({ error: 'Thiếu username hoặc link Locket.' });
+  if (!pin) return res.status(401).json({ error: 'Vui lòng nhập mã PIN.' });
+  const expectedPin = await getPin(key);
+  if (!expectedPin) {
+    return res.status(403).json({ error: 'Tài khoản chưa được cấp mã PIN. Vui lòng dùng thử / mua gói hoặc liên hệ Admin.' });
+  }
+  if (pin !== String(expectedPin)) {
+    return res.status(401).json({ error: 'Mã PIN không đúng.' });
+  }
+  await ensureAccount(key);
+  res.json({ ok: true, username: key });
+});
+
 app.get('/api/lookup', async (req, res) => {
   const key = normalizeUser(req.query.input);
   if (!key) return res.status(400).json({ error: 'Thiếu username hoặc link Locket.' });
-  await ensureAccount(key);
   const pin = await getPin(key);
-  res.json({ ok: true, username: key, pin_required: Boolean(pin) });
+  res.json({ ok: true, username: key, pin_required: true, has_pin: Boolean(pin) });
 });
 
 app.post('/api/trial/activate', async (req, res) => {
@@ -494,14 +532,10 @@ app.get('/api/accounts/:username/notes', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
   await ensureAccount(key);
-  if (UPSTREAM_API_BASE) {
-    try {
-      const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_NOTES_PATH, key), { method: 'GET' });
-      if (up?.ok) {
-        const merged = await mergeAndPersistNotes(key, normalizeUpstreamNotes(up.data, key));
-        return res.json({ notes: merged, synced_from: 'upstream+db' });
-      }
-    } catch {}
+  const upNotes = await fetchUpstreamNotesList(key);
+  if (Array.isArray(upNotes)) {
+    const merged = await mergeAndPersistNotes(key, upNotes);
+    return res.json({ notes: merged, synced_from: 'upstream+db' });
   }
   const merged = await mergeAndPersistNotes(key, null);
   res.json({ notes: merged, synced_from: pool ? 'postgres' : 'memory' });
@@ -539,9 +573,10 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
       if (found.rows[0].kind === 'pinned') isPinTarget = true;
     }
   }
-  const upRes = UPSTREAM_API_BASE
-    ? (isPinTarget ? await deleteUpstreamPinned(key) : await deleteUpstreamVault(key, noteId, noteText))
-    : { ok: false, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const upRes = isPinTarget ? await deleteUpstreamPinned(key) : await deleteUpstreamVault(key, noteId, noteText);
+  if (!upRes.ok && UPSTREAM_API_BASE && UPSTREAM_API_KEY) {
+    return res.status(502).json({ ok: false, upstream_synced: false, error: `Bot chưa xoá được note: ${upRes.error}` });
+  }
   if (pool) {
     if (isPinTarget) {
       await pool.query(`DELETE FROM notes WHERE username = $1 AND (id = $2 OR id LIKE 'pin_%' OR kind = 'pinned')`, [key, noteId]);
@@ -551,8 +586,10 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
       if (noteText) await pool.query(`DELETE FROM notes WHERE username = $1 AND kind = 'vault' AND text = $2`, [key, noteText]);
     }
   }
-  const r = pool ? await pool.query(`SELECT * FROM notes WHERE username = $1 ORDER BY (kind = 'pinned') DESC, created_at DESC LIMIT 20`, [key]) : { rows: [] };
-  res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, notes: r.rows });
+  const notes = Array.isArray(upRes.notes)
+    ? await mergeAndPersistNotes(key, upRes.notes)
+    : (pool ? (await pool.query(`SELECT * FROM notes WHERE username = $1 ORDER BY (kind = 'pinned') DESC, created_at DESC LIMIT 20`, [key])).rows : []);
+  res.json({ ok: true, upstream_synced: Boolean(upRes.ok), notes });
 });
 
 app.post('/api/accounts/:username/pinned-note', async (req, res) => {
@@ -588,7 +625,7 @@ app.delete('/api/accounts/:username/pinned-note', async (req, res) => {
   res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, notes: r.rows });
 });
 
-/* === KHUNG PHOTOBOOTH (TỐI ĐA 10 KHUNG MỖI Ô ẢNH) === */
+/* === KHUNG PHOTOBOOTH === */
 app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
@@ -693,7 +730,6 @@ app.post('/api/accounts/:username/dns/rotate', async (req, res) => {
   res.json(buildDnsPayload(req, { username: key, dns_token: token }));
 });
 
-/* === 6 APP TẶNG KÈM (API v1.4) ĐỒNG BỘ THẬT LÊN BOT === */
 app.get('/api/accounts/:username/bonus-apps', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
@@ -731,9 +767,7 @@ app.put('/api/accounts/:username/bonus-apps/:app', async (req, res) => {
     const up = await fetchUpstreamJson(upUrl, { method: 'PUT', body: JSON.stringify({ enabled }) });
     if (!up.ok) {
       return res.status(up.status === 404 ? 502 : up.status).json({
-        ok: false,
-        upstream_synced: false,
-        error: up.data?.error || up.data?.message || `Bot từ chối đồng bộ (HTTP ${up.status})`
+        ok: false, upstream_synced: false, error: up.data?.error || up.data?.message || `Bot từ chối đồng bộ (HTTP ${up.status})`
       });
     }
   }
@@ -752,9 +786,7 @@ app.delete('/api/accounts/:username/bonus-apps', async (req, res) => {
     const up = await fetchUpstreamJson(upUrl, { method: 'DELETE' });
     if (!up.ok) {
       return res.status(up.status === 404 ? 502 : up.status).json({
-        ok: false,
-        upstream_synced: false,
-        error: up.data?.error || up.data?.message || `Bot từ chối đồng bộ (HTTP ${up.status})`
+        ok: false, upstream_synced: false, error: up.data?.error || up.data?.message || `Bot từ chối đồng bộ (HTTP ${up.status})`
       });
     }
   }

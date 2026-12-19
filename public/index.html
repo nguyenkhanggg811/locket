@@ -8,7 +8,7 @@
     :root {
       --bg-1: #071324; --bg-2: #0d2238; --card: rgba(255, 255, 255, 0.065);
       --card-border: rgba(255, 255, 255, 0.13); --text: #f8fafc; --muted: #9fb3c8;
-      --gold: #fbbf24; --pink: #f472b6; --radius: 22px;
+      --gold: #fbbf24; --radius: 22px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     body {
@@ -20,9 +20,6 @@
       padding: 18px 14px 96px; position: relative; overflow-x: hidden;
     }
     .snow-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
-    .flake { position: absolute; top: -12px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); animation: snowFall linear infinite, snowSway ease-in-out infinite; }
-    @keyframes snowFall { 0% { top: -12px; } 100% { top: 105vh; } }
-    @keyframes snowSway { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(16px); } }
     .container { max-width: 540px; margin: 0 auto; position: relative; z-index: 5; }
     .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: linear-gradient(135deg, rgba(239,68,68,0.14), rgba(255,255,255,0.04)); border: 1px solid rgba(251, 191, 36, 0.28); margin-bottom: 14px; }
     .brand-left { display: flex; align-items: center; gap: 12px; }
@@ -87,14 +84,14 @@
     .wide-switch { position: relative; display: inline-block; width: 96px; height: 32px; flex-shrink: 0; }
     .wide-switch input { opacity: 0; width: 0; height: 0; }
     .wide-track { position: absolute; inset: 0; cursor: pointer; border-radius: 999px; background: rgba(148, 163, 184, 0.32); display: flex; align-items: center; padding: 0 10px; font-size: 11.5px; font-weight: 800; color: #e2e8f0; justify-content: flex-end; }
-    .wide-track::before { position: absolute; content: ""; width: 24px; height: 24px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: 0.16s ease; }
+    .wide-track::before { position: absolute; content: ""; width: 24px; height: 24px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: 0.14s ease; }
     .wide-switch input:checked + .wide-track { background: #34d399; color: #052e16; justify-content: flex-start; }
     .wide-switch input:checked + .wide-track::before { transform: translateX(64px); }
 
     .slot-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
     .slot-btn { border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(7, 19, 36, 0.55); color: #64748b; border-radius: 13px; padding: 10px 6px; font-size: 12.5px; font-weight: 700; cursor: pointer; opacity: 0.72; }
     .slot-btn.is-active { background: linear-gradient(135deg, #fde047, #f59e0b); color: #0f172a; border-color: #fef08a; font-weight: 900; opacity: 1; transform: translateY(-2px) scale(1.03); box-shadow: 0 8px 20px rgba(251, 191, 36, 0.45); }
-    .pb-invalid-text { color: #fda4af; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(244, 63, 94, 0.45); border-radius: 12px; padding: 9px 12px; font-size: 12.5px; font-weight: 700; margin-bottom: 10px; }
+    .pb-invalid-text { color: #fecdd3; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
     .file-status-note { font-size: 12px; color: #9fb3c8; margin: 4px 0 10px; }
     .pb-preview-wrap { position: relative; border-radius: 18px; padding: 14px; background: linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%); background-size: 18px 18px; background-position: 0 0, 0 9px, 9px -9px, -9px 0; border: 1px solid rgba(251, 191, 36, 0.35); margin-bottom: 12px; text-align: center; }
     .pb-clear-btn { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(15, 23, 42, 0.85); color: #fecdd3; font-size: 15px; font-weight: 900; cursor: pointer; }
@@ -124,7 +121,7 @@
     .backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 120; }
     .backdrop.show { display: flex; }
     .modal-card { width: 100%; max-width: 440px; background: #0d2238; border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 22px; padding: 20px; max-height: 92vh; overflow-y: auto; }
-    .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-80px); background: #0d2238; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.55); padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 700; z-index: 200; transition: transform 0.16s ease; max-width: 92vw; text-align: center; }
+    .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-80px); background: #0d2238; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.55); padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 700; z-index: 200; transition: transform 0.14s ease; max-width: 92vw; text-align: center; }
     .toast.show { transform: translateX(-50%) translateY(0); }
     .hidden { display: none; }
   </style>
@@ -217,7 +214,7 @@
             <button type="button" class="slot-btn" data-slots="3" onclick="selectPbSlot(3)">3 ảnh</button>
             <button type="button" class="slot-btn" data-slots="4" onclick="selectPbSlot(4)">4 ảnh</button>
           </div>
-          <div class="pb-invalid-text hidden" id="pbSlotMismatchMsg">Ảnh đã chọn không khớp số ô ảnh (1/2/3/4). Vui lòng chọn đúng số ô ảnh.</div>
+          <div class="pb-invalid-text hidden" id="pbSlotMismatchMsg">không hợp lệ, vui lòng chọn đúng số ô</div>
           <div class="field-label">Chọn file ảnh khung (PNG có nền/ô ảnh trong suốt)</div>
           <input type="file" id="pbFileInput" accept="image/png,image/*" class="hidden" onchange="handlePbFileChange(event)" />
           <div class="file-status-note" id="pbFileStatus">Không có tệp nào được chọn</div>
@@ -273,7 +270,7 @@
     </div>
   </div>
 
-  <a class="support-fab" href="https://zalo.me/0359258768" onclick="openZaloSupport(event)">🎅 Hỗ trợ Zalo</a>
+  <a class="support-fab" href="https://zalo.me/0359258768" target="_blank" rel="noopener noreferrer">🎅 Hỗ trợ Zalo</a>
 
   <div class="backdrop" id="qrModal"><div class="modal-card"><h3 id="qmTitle" style="margin:0 0 8px;">Thanh toán QR</h3><input type="text" id="qmUsername" placeholder="Nhập @username" /><button type="button" class="btn-primary" onclick="generateQr()">Tạo mã QR</button><div class="qr-box hidden" id="qrResultBox"><img id="qrImg" alt="QR" /><div id="bankInfoBox" style="font-size:12.5px;margin-top:8px;"></div></div><div id="paidActionWrap" class="hidden" style="margin-top:10px;"><button type="button" class="btn-success" onclick="confirmPaid()">Tôi đã thanh toán</button><div class="warn-box hidden" id="paidWaitMsg"></div></div><button type="button" class="btn-ghost" style="margin-top:8px;" onclick="closeQrModal()">Đóng</button></div></div>
   <div class="backdrop" id="trialModal"><div class="modal-card"><h3 style="margin:0 0 8px;">Dùng thử 24h</h3><input type="text" id="trialUsername" placeholder="Nhập @username" /><button type="button" class="btn-success" onclick="activateTrial()">Kích hoạt dùng thử</button><button type="button" class="btn-ghost" style="margin-top:8px;" onclick="closeTrialModal()">Đóng</button></div></div>
@@ -322,15 +319,15 @@
     let selectedPlanId = '', currentSessionId = '', currentDnsUrl = '', currentGuideUrl = '';
     let verifiedUser = '', verifiedPin = '', adminPass = '';
     let selectedPalette = PALETTE_19[0], noteSnowEnabled = true, globalSnowEnabled = true, pendingRemoveIndex = -1;
-    let pbSlotCount = 2, pbDraftImage = '', pbDraftSource = 'file', pbFileName = '';
+    let pbSlotCount = 2, pbDraftImage = '', pbDraftSource = 'file', pbDetectedSlots = null;
     let toastTimer = null;
 
-    function touchActivity() { localStorage.setItem('locket_last_active', String(Date.now())); }
+    function touchActivity() { sessionStorage.setItem('locket_last_active', String(Date.now())); }
     ['pointerdown', 'keydown', 'scroll'].forEach(ev => window.addEventListener(ev, touchActivity, { passive: true }));
 
     function saveNavState(tab, section) {
-      localStorage.setItem('locket_tab', tab);
-      if (section) localStorage.setItem('locket_section', section);
+      sessionStorage.setItem('locket_tab', tab);
+      if (section) sessionStorage.setItem('locket_section', section);
       touchActivity();
     }
 
@@ -348,12 +345,12 @@
       syncNotePreview();
     })();
 
-    (function restoreSession() {
-      const lastActive = Number(localStorage.getItem('locket_last_active') || 0);
+    (function restoreOnReload() {
+      const savedTab = sessionStorage.getItem('locket_tab') || 'buy';
+      const savedSection = sessionStorage.getItem('locket_section') || 'notes';
+      const lastActive = Number(sessionStorage.getItem('locket_last_active') || 0);
       const isIdle = lastActive && (Date.now() - lastActive > IDLE_LOCK_MS);
-      const savedTab = localStorage.getItem('locket_tab') || 'buy';
-      const savedSection = localStorage.getItem('locket_section') || 'notes';
-      const savedUser = localStorage.getItem('locket_user') || '';
+      const savedUser = sessionStorage.getItem('locket_user') || '';
       const savedPin = sessionStorage.getItem('locket_pin') || '';
       const savedAdmin = sessionStorage.getItem('admin_pass') || '';
 
@@ -384,16 +381,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
-    }
-
-    function openZaloSupport(e) {
-      e.preventDefault();
-      const webUrl = 'https://zalo.me/0359258768';
-      const appUrl = 'zalo://qr/p/0359258768';
-      const now = Date.now();
-      window.location.href = appUrl;
-      setTimeout(() => { if (Date.now() - now < 1500) window.open(webUrl, '_blank', 'noopener'); }, 450);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
     }
 
     function setTab(t, persist = true) {
@@ -401,7 +389,7 @@
         document.getElementById('view' + k[0].toUpperCase() + k.slice(1)).classList.toggle('hidden', k !== t);
         document.getElementById('btnTab' + k[0].toUpperCase() + k.slice(1)).classList.toggle('active', k === t);
       });
-      if (persist) saveNavState(t, localStorage.getItem('locket_section') || 'notes');
+      if (persist) saveNavState(t, sessionStorage.getItem('locket_section') || 'notes');
     }
 
     function selectCustomSection(s, persist = true) {
@@ -415,8 +403,8 @@
     function toggleGlobalSnow() { globalSnowEnabled = !globalSnowEnabled; const b = document.getElementById('globalSnowBadge'); b.textContent = globalSnowEnabled ? 'BẬT ❄️' : 'TẮT'; document.getElementById('snowLayer').style.display = globalSnowEnabled ? 'block' : 'none'; touchActivity(); }
     function normalizeUserKey(raw) { return String(raw || '').trim().replace(/^https?:\/\/(www\.)?locket\.cam\//i, '').replace(/^@+/, '').split(/[/?#]/)[0].toLowerCase(); }
     function getVaultKey() { return `locket_notes_vault_${normalizeUserKey(verifiedUser) || 'guest'}`; }
-    function loadVaultNotes() { try { return JSON.parse(localStorage.getItem(getVaultKey()) || '[]'); } catch { return []; } }
-    function saveVaultNotes(arr) { localStorage.setItem(getVaultKey(), JSON.stringify(arr.slice(0, 20))); document.getElementById('savedCountLabel').textContent = String(arr.length); }
+    function loadVaultNotes() { try { return JSON.parse(sessionStorage.getItem(getVaultKey()) || '[]'); } catch { return []; } }
+    function saveVaultNotes(arr) { sessionStorage.setItem(getVaultKey(), JSON.stringify(arr.slice(0, 20))); document.getElementById('savedCountLabel').textContent = String(arr.length); }
 
     async function callApi(url, options = {}) {
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
@@ -431,20 +419,26 @@
       const text = document.getElementById('noteInput').value.trim();
       if (!text) return toast('Nhập nội dung note');
       const payload = { id: `loc_${Date.now()}`, text, theme: selectedPalette.id, themeName: selectedPalette.name, snow: noteSnowEnabled, kind: 'vault' };
-      saveVaultNotes([payload, ...loadVaultNotes()]);
-      toast('Đã thêm vào kho Note riêng 📦');
+      toast('Đang lưu kho Note...');
       if (verifiedUser) {
         const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/notes`, { method: 'POST', body: JSON.stringify(payload) });
+        if (!r.ok) return toast(r.data?.error || 'Lưu thất bại');
         if (Array.isArray(r.data?.notes)) saveVaultNotes(r.data.notes);
+        else saveVaultNotes([payload, ...loadVaultNotes()]);
+      } else {
+        saveVaultNotes([payload, ...loadVaultNotes()]);
       }
+      toast('Đã thêm vào kho Note riêng 📦');
     }
 
     async function pinNoteToGeneral() {
       const u = normalizeUserKey(verifiedUser); if (!u) return toast('Chưa xác thực tài khoản');
       const text = document.getElementById('noteInput').value.trim(); if (!text) return toast('Nhập nội dung note');
-      toast('Đã ghim đầu general 📌');
+      toast('Đang đồng bộ ghim...');
       const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/pinned-note`, { method: 'POST', body: JSON.stringify({ text, theme: selectedPalette.id, themeName: selectedPalette.name, snow: noteSnowEnabled && globalSnowEnabled }) });
+      if (!r.ok) return toast(r.data?.error || 'Ghim thất bại');
       if (Array.isArray(r.data?.notes)) saveVaultNotes(r.data.notes);
+      toast(r.data?.upstream_synced ? 'Đã ghim đầu general 📌' : `Đã lưu web (lỗi bot: ${r.data?.upstream_error || 'sync'})`);
     }
 
     function openSavedNotesModal() { renderSavedNotesList(); document.getElementById('savedNotesModal').classList.add('show'); }
@@ -462,31 +456,85 @@
     function closeConfirmRemoveModal() { pendingRemoveIndex = -1; document.getElementById('confirmRemoveModal').classList.remove('show'); }
     async function confirmRemoveNote() {
       const list = loadVaultNotes(); const target = list[pendingRemoveIndex]; closeConfirmRemoveModal(); if (!target) return;
-      saveVaultNotes(list.filter((_, i) => i !== pendingRemoveIndex)); renderSavedNotesList(); toast('Đã gỡ note');
-      if (verifiedUser && target.id) {
-        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/notes/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
-        if (Array.isArray(r.data?.notes)) { saveVaultNotes(r.data.notes); renderSavedNotesList(); }
+      const u = normalizeUserKey(verifiedUser);
+      toast('Đang gỡ note...');
+      if (u && target.id) {
+        const isPin = target.kind === 'pinned' || String(target.id).startsWith('pin_') || target.id === '__pinned__';
+        const url = isPin
+          ? `/api/accounts/${encodeURIComponent(u)}/pinned-note`
+          : `/api/accounts/${encodeURIComponent(u)}/notes/${encodeURIComponent(target.id)}`;
+        const r = await callApi(url, { method: 'DELETE' });
+        if (!r.ok) return toast(r.data?.error || 'Gỡ thất bại');
+        if (Array.isArray(r.data?.notes)) saveVaultNotes(r.data.notes);
+        else saveVaultNotes(list.filter((_, i) => i !== pendingRemoveIndex));
+        renderSavedNotesList();
+        toast(r.data?.upstream_synced ? 'Đã gỡ note khỏi bot ✅' : `Đã gỡ web (lỗi bot: ${r.data?.upstream_error || 'sync'})`);
+        return;
       }
+      saveVaultNotes(list.filter((_, i) => i !== pendingRemoveIndex));
+      renderSavedNotesList();
+      toast('Đã gỡ note');
     }
 
-    /* Photobooth + kiểm tra lệch số ô ảnh */
-    function checkPbSlotMismatch() {
+    /* Photobooth: đếm ô trong suốt thực tế & ẩn ảnh khi sai số ô */
+    function detectTransparentSlots(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const w = 128, h = 128;
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const { data } = ctx.getImageData(0, 0, w, h);
+          const mask = new Uint8Array(w * h);
+          for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+            if (data[i + 3] < 35) mask[p] = 1;
+          }
+          const visited = new Uint8Array(w * h);
+          let count = 0;
+          const minArea = Math.floor(w * h * 0.03);
+          for (let i = 0; i < mask.length; i++) {
+            if (!mask[i] || visited[i]) continue;
+            const q = [i]; visited[i] = 1; let area = 0;
+            while (q.length) {
+              const cur = q.pop(); area++;
+              const x = cur % w, y = (cur - x) / w;
+              const nb = [y > 0 ? cur - w : -1, y < h - 1 ? cur + w : -1, x > 0 ? cur - 1 : -1, x < w - 1 ? cur + 1 : -1];
+              for (const n of nb) if (n >= 0 && mask[n] && !visited[n]) { visited[n] = 1; q.push(n); }
+            }
+            if (area >= minArea) count++;
+          }
+          resolve(Math.min(4, Math.max(1, count || 1)));
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+    }
+
+    async function validateAndRenderPbPreview() {
       const warnEl = document.getElementById('pbSlotMismatchMsg');
-      if (!pbDraftImage) { warnEl.classList.add('hidden'); return; }
-      const lower = `${pbFileName} ${document.getElementById('pbFrameName').value}`.toLowerCase();
-      const detected = lower.match(/\b(1|2|3|4)\s*(khung|o|ô|anh|ảnh)?\b/)?.[1];
-      if (detected && Number(detected) === 1 && pbSlotCount !== 1) {
-        warnEl.textContent = `Ảnh khung 1 ảnh không hợp lệ khi đang chọn ${pbSlotCount} ảnh. Chỉ khi chọn 1 ảnh mới hiện.`;
+      const wrap = document.getElementById('pbPreviewWrap');
+      const btn = document.getElementById('btnConfirmCreateFrame');
+      if (!pbDraftImage) { warnEl.classList.add('hidden'); wrap.classList.add('hidden'); btn.classList.add('hidden'); return; }
+      if (pbDetectedSlots === null) pbDetectedSlots = await detectTransparentSlots(pbDraftImage);
+      if (pbDetectedSlots && pbDetectedSlots !== pbSlotCount) {
+        warnEl.textContent = 'không hợp lệ, vui lòng chọn đúng số ô';
         warnEl.classList.remove('hidden');
-      } else {
-        warnEl.classList.add('hidden');
+        wrap.classList.add('hidden');
+        btn.classList.add('hidden');
+        return;
       }
+      warnEl.classList.add('hidden');
+      document.getElementById('pbPreviewImg').src = pbDraftImage;
+      wrap.classList.remove('hidden');
+      btn.classList.remove('hidden');
     }
 
     function selectPbSlot(count) {
       pbSlotCount = count;
       document.querySelectorAll('#pbSlotGrid .slot-btn').forEach(b => b.classList.toggle('is-active', Number(b.dataset.slots) === count));
-      checkPbSlotMismatch();
+      validateAndRenderPbPreview();
       touchActivity();
     }
     function togglePbUploadPicker() { document.getElementById('pbSourcePicker').classList.toggle('hidden'); }
@@ -504,16 +552,13 @@
       reader.onload = () => setPbPreview(String(reader.result || ''), file.name, 'file');
       reader.readAsDataURL(file);
     }
-    function setPbPreview(src, label, source) {
-      pbDraftImage = src; pbDraftSource = source; pbFileName = label;
+    async function setPbPreview(src, label, source) {
+      pbDraftImage = src; pbDraftSource = source; pbDetectedSlots = null;
       document.getElementById('pbFileStatus').textContent = label;
-      document.getElementById('pbPreviewImg').src = src;
-      document.getElementById('pbPreviewWrap').classList.remove('hidden');
-      document.getElementById('btnConfirmCreateFrame').classList.remove('hidden');
-      checkPbSlotMismatch();
+      await validateAndRenderPbPreview();
     }
     function clearPbSelectedFile() {
-      pbDraftImage = ''; pbFileName = '';
+      pbDraftImage = ''; pbDetectedSlots = null;
       document.getElementById('pbFileInput').value = '';
       document.getElementById('pbPreviewImg').src = '';
       document.getElementById('pbPreviewWrap').classList.add('hidden');
@@ -522,20 +567,24 @@
       document.getElementById('pbFileStatus').textContent = 'Không có tệp nào được chọn';
     }
     function getPbStorageKey() { return `locket_pb_frames_${normalizeUserKey(verifiedUser) || 'guest'}`; }
-    function loadPbFramesLocal() { try { return JSON.parse(localStorage.getItem(getPbStorageKey()) || '[]'); } catch { return []; } }
-    function savePbFramesLocal(arr) { localStorage.setItem(getPbStorageKey(), JSON.stringify(arr.slice(0, 30))); document.getElementById('pbFramesCount').textContent = String(arr.length); }
+    function loadPbFramesLocal() { try { return JSON.parse(sessionStorage.getItem(getPbStorageKey()) || '[]'); } catch { return []; } }
+    function savePbFramesLocal(arr) { sessionStorage.setItem(getPbStorageKey(), JSON.stringify(arr.slice(0, 30))); document.getElementById('pbFramesCount').textContent = String(arr.length); }
 
     async function confirmCreatePbFrame() {
       if (!pbDraftImage) return toast('Chọn ảnh khung trước');
       const name = (document.getElementById('pbFrameName').value || 'Khung ảnh custom').trim().slice(0, 32) || 'Khung ảnh custom';
       const item = { id: `pb_${Date.now()}`, name, slot_count: pbSlotCount, image_data: pbDraftImage, source: pbDraftSource, created_at: Date.now() };
-      savePbFramesLocal([item, ...loadPbFramesLocal()]);
-      toast(`Đã tạo khung "${name}" ✨`);
-      clearPbSelectedFile();
+      toast('Đang đồng bộ khung...');
       if (verifiedUser) {
         const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`, { method: 'POST', body: JSON.stringify(item) });
+        if (!r.ok) return toast(r.data?.error || 'Tạo khung thất bại');
         if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
+        else savePbFramesLocal([item, ...loadPbFramesLocal()]);
+      } else {
+        savePbFramesLocal([item, ...loadPbFramesLocal()]);
       }
+      clearPbSelectedFile();
+      toast(`Đã tạo khung "${name}" ✨`);
     }
     async function openPbFramesModal() {
       if (verifiedUser) {
@@ -555,17 +604,22 @@
       });
     }
     async function deletePbFrame(frameId) {
-      savePbFramesLocal(loadPbFramesLocal().filter(f => f.id !== frameId)); renderPbFramesList(); toast('Đã xóa khung');
+      toast('Đang xóa khung...');
       if (verifiedUser) {
         const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames/${encodeURIComponent(frameId)}`, { method: 'DELETE' });
-        if (Array.isArray(r.data?.frames)) { savePbFramesLocal(r.data.frames); renderPbFramesList(); }
+        if (!r.ok) return toast(r.data?.error || 'Xóa thất bại');
+        if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
+        else savePbFramesLocal(loadPbFramesLocal().filter(f => f.id !== frameId));
+      } else {
+        savePbFramesLocal(loadPbFramesLocal().filter(f => f.id !== frameId));
       }
+      renderPbFramesList();
+      toast('Đã xóa khung');
     }
 
-    /* 5 App VIP */
     function unlockCustomArea(u, p) {
       verifiedUser = u; verifiedPin = p;
-      localStorage.setItem('locket_user', u);
+      sessionStorage.setItem('locket_user', u);
       sessionStorage.setItem('locket_pin', p);
       touchActivity();
       document.getElementById('activeUserLabel').textContent = u;
@@ -594,17 +648,22 @@
 
     async function doToggleApp(k, enabled, el) {
       if (el?.nextElementSibling) el.nextElementSibling.textContent = enabled ? 'Đang bật' : 'Đang tắt';
+      if (verifiedUser) {
+        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/bonus-apps/${k}`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        if (!r.ok) return toast('Cập nhật app thất bại');
+      }
       toast(enabled ? `Đã bật ${k}` : `Đã tắt ${k}`);
-      if (verifiedUser) await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/bonus-apps/${k}`, { method: 'PUT', body: JSON.stringify({ enabled }) });
     }
 
     async function enableAllBonusApps() {
+      toast('Đang bật lại tất cả 5 app...');
       const next = Object.fromEntries(BONUS_APPS.map(a => [a.key, { enabled: true }]));
+      if (verifiedUser) {
+        const results = await Promise.all(BONUS_APPS.map(a => callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/bonus-apps/${a.key}`, { method: 'PUT', body: JSON.stringify({ enabled: true }) })));
+        if (results.some(x => !x.ok)) return toast('Bật lại chưa hoàn tất');
+      }
       renderAppsList(next);
       toast('Đã bật lại tất cả 5 app VIP ✅');
-      if (verifiedUser) {
-        await Promise.all(BONUS_APPS.map(a => callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/bonus-apps/${a.key}`, { method: 'PUT', body: JSON.stringify({ enabled: true }) })));
-      }
     }
 
     function resetLookup() { verifiedUser = ''; verifiedPin = ''; sessionStorage.removeItem('locket_pin'); document.getElementById('customFeaturesArea').classList.add('hidden'); }
@@ -642,7 +701,6 @@
       document.getElementById('modalOrderCode').textContent = `Mã đơn: ${r.data.order_code}`; document.getElementById('modalPinBadge').textContent = `Mã PIN: ${r.data.pin}`; document.getElementById('activatedModal').classList.add('show');
     }
 
-    /* Admin */
     function showAdminArea(logged) { document.getElementById('adminLoginCard').classList.toggle('hidden', logged); document.getElementById('adminArea').classList.toggle('hidden', !logged); if (logged) { adminLoadMe(); adminLoadPins(); adminLoadPending(); } }
     async function adminLogin() { adminPass = document.getElementById('adminPassInput').value.trim(); const r = await callApi('/api/admin/pins'); if (!r.ok) { adminPass = ''; return toast('Sai mật khẩu'); } sessionStorage.setItem('admin_pass', adminPass); touchActivity(); showAdminArea(true); }
     function adminLogout() { adminPass = ''; sessionStorage.removeItem('admin_pass'); showAdminArea(false); }

@@ -40,8 +40,8 @@ const PLANS = {
   vv: { id: 'vv', name: 'Locket Gold Vĩnh Viễn', amount: 89000 }
 };
 
-// 6 App tặng kèm (v1.4: Meitu độc lập Wink)
 const BONUS_APP_KEYS = ['youtube', 'spotify', 'soundcloud', 'meitu', 'wink', 'duolingo'];
+const MAX_FRAMES_PER_SLOT = 10;
 
 const pool = DATABASE_URL
   ? new Pool({
@@ -191,7 +191,6 @@ async function fetchUpstreamWallet() {
   return { wallet: null, error: lastErr, endpoint: lastEp };
 }
 
-/* Chuẩn hóa danh sách 6 app tặng kèm từ upstream (v1.4) */
 function normalizeUpstreamBonusApps(raw) {
   const result = defaultBonusAppsMap();
   const src = raw?.apps || raw?.data?.apps || raw?.bonus_apps || raw?.data || raw;
@@ -206,7 +205,7 @@ function normalizeUpstreamBonusApps(raw) {
   return result;
 }
 
-/* Kho Note riêng đồng bộ bot */
+/* Kho Note riêng: giữ nguyên luồng tạo, đồng bộ xoá chắc chắn trên bot */
 async function postUpstreamVault(key, payload) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
   const url = buildUpstreamUrl(UPSTREAM_VAULT_PATH, key);
@@ -226,26 +225,50 @@ async function postUpstreamVault(key, payload) {
   }
 }
 
+async function resolveUpstreamNoteId(key, noteId, noteText) {
+  if (!UPSTREAM_API_BASE) return noteId;
+  try {
+    const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_NOTES_PATH, key), { method: 'GET' });
+    if (!up.ok) return noteId;
+    const list = normalizeUpstreamNotes(up.data, key);
+    const byId = list.find((n) => String(n.id) === String(noteId));
+    if (byId) return byId.id;
+    if (noteText) {
+      const byText = list.find((n) => n.kind !== 'pinned' && n.text.trim() === noteText.trim());
+      if (byText) return byText.id;
+    }
+  } catch {}
+  return noteId;
+}
+
 async function deleteUpstreamVault(key, noteId, noteText = '') {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
+  const targetId = await resolveUpstreamNoteId(key, noteId, noteText);
   const candidates = [
     { method: 'DELETE', tpl: UPSTREAM_VAULT_DELETE_PATH, body: null },
     { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}/{noteId}`, body: null },
-    { method: 'POST', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/delete`, body: { id: noteId, text: noteText } }
+    { method: 'DELETE', tpl: `${UPSTREAM_NOTES_PATH.replace(/\/+$/, '')}?id=${encodeURIComponent(targetId)}`, body: null },
+    { method: 'POST', tpl: `${UPSTREAM_VAULT_PATH.replace(/\/+$/, '')}/delete`, body: { id: targetId, note_id: targetId, text: noteText } }
   ].filter((c) => c.tpl);
+
   let lastStatus = 502;
+  let lastErr = `HTTP ${lastStatus}`;
   for (const c of candidates) {
-    const url = buildUpstreamUrl(c.tpl, key, { noteId });
+    const url = buildUpstreamUrl(c.tpl, key, { noteId: targetId });
     try {
-      const up = await fetchUpstreamJson(url, { method: c.method, ...(c.body ? { body: JSON.stringify(c.body) } : {}) });
-      if (up.ok) return { ok: true, status: up.status, url };
+      const up = await fetchUpstreamJson(url, {
+        method: c.method,
+        ...(c.body ? { body: JSON.stringify(c.body) } : {})
+      });
+      if (up.ok || up.status === 404) return { ok: true, status: up.status, url };
       lastStatus = up.status;
-      if (up.status !== 404 && up.status !== 405) break;
+      lastErr = up.data?.error || up.data?.message || `HTTP ${up.status}`;
+      if (up.status !== 405) break;
     } catch (err) {
       return { ok: false, status: 502, error: err.message };
     }
   }
-  return { ok: false, status: lastStatus, error: `HTTP ${lastStatus}` };
+  return { ok: false, status: lastStatus, error: lastErr };
 }
 
 /* Ghi chú ghim đồng bộ bot */
@@ -273,7 +296,7 @@ async function deleteUpstreamPinned(key) {
   const url = buildUpstreamUrl(UPSTREAM_PIN_DELETE_PATH, key);
   try {
     const up = await fetchUpstreamJson(url, { method: 'DELETE' });
-    if (up.ok) return { ok: true, url, status: up.status };
+    if (up.ok || up.status === 404) return { ok: true, url, status: up.status };
     return { ok: false, status: up.status, error: up.data?.error || up.data?.message || up.rawText || `HTTP ${up.status}` };
   } catch (err) {
     return { ok: false, status: 502, error: err.message };
@@ -281,6 +304,40 @@ async function deleteUpstreamPinned(key) {
 }
 
 /* Khung Photobooth đồng bộ bot */
+function normalizeUpstreamFrames(raw, username) {
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.frames)
+      ? raw.frames
+      : Array.isArray(raw?.data?.frames)
+        ? raw.data.frames
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
+  return list
+    .map((f, i) => ({
+      id: String(f.id ?? f.frame_id ?? f._id ?? `up_pb_${i}`),
+      username,
+      name: String(f.name ?? f.title ?? `Khung ${i + 1}`).slice(0, 32),
+      slot_count: [1, 2, 3, 4].includes(Number(f.shots ?? f.slot_count ?? f.slots)) ? Number(f.shots ?? f.slot_count ?? f.slots) : 2,
+      image_data: String(f.preview_url || f.image_url || f.preview_image_base64 || f.image_base64 || ''),
+      source: 'bot',
+      created_at: Number(f.created_at ?? Date.now() - i)
+    }))
+    .filter((f) => f.id);
+}
+
+async function fetchUpstreamFrames(key) {
+  if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return null;
+  try {
+    const up = await fetchUpstreamJson(buildUpstreamUrl(UPSTREAM_FRAMES_PATH, key), { method: 'GET' });
+    if (!up.ok) return null;
+    return normalizeUpstreamFrames(up.data, key);
+  } catch {
+    return null;
+  }
+}
+
 async function postUpstreamFrame(key, frame) {
   if (!UPSTREAM_API_BASE) return { ok: false, status: 0, error: 'Chưa cấu hình UPSTREAM_API_BASE' };
   const url = buildUpstreamUrl(UPSTREAM_FRAMES_PATH, key);
@@ -294,7 +351,7 @@ async function postUpstreamFrame(key, frame) {
   try {
     const up = await fetchUpstreamJson(url, { method: 'POST', body: JSON.stringify(body) });
     if (up.ok) return { ok: true, status: up.status, data: up.data };
-    return { ok: false, status: up.status, error: up.data?.error || `HTTP ${up.status}` };
+    return { ok: false, status: up.status, error: up.data?.error || up.data?.message || `HTTP ${up.status}` };
   } catch (err) {
     return { ok: false, status: 502, error: err.message };
   }
@@ -305,7 +362,7 @@ async function deleteUpstreamFrame(key, frameId) {
   const url = buildUpstreamUrl(`${UPSTREAM_FRAMES_PATH.replace(/\/+$/, '')}/{frameId}`, key, { frameId });
   try {
     const up = await fetchUpstreamJson(url, { method: 'DELETE' });
-    if (up.ok) return { ok: true, status: up.status };
+    if (up.ok || up.status === 404) return { ok: true, status: up.status };
     return { ok: false, status: up.status, error: up.data?.error || `HTTP ${up.status}` };
   } catch (err) {
     return { ok: false, status: 502, error: err.message };
@@ -387,7 +444,7 @@ function buildDnsPayload(req, acc) {
   return { token: acc.dns_token, mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${acc.dns_token}.mobileconfig` };
 }
 
-app.get('/api/config', (req, res) => res.json({ guide_video_url: GUIDE_VIDEO_URL, db_enabled: Boolean(pool), sync_enabled: Boolean(UPSTREAM_API_BASE), api_version: 'v1.4' }));
+app.get('/api/config', (req, res) => res.json({ guide_video_url: GUIDE_VIDEO_URL, db_enabled: Boolean(pool), sync_enabled: Boolean(UPSTREAM_API_BASE), api_version: 'v1.4', max_frames_per_slot: MAX_FRAMES_PER_SLOT }));
 
 app.get('/api/lookup', async (req, res) => {
   const key = normalizeUser(req.query.input);
@@ -472,12 +529,13 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
   const noteId = String(req.params.noteId || '').trim();
+  const noteTextFromQuery = String(req.query?.text || '').trim();
   let isPinTarget = noteId === `pin_${key}` || noteId.startsWith('pin_') || noteId === '__pinned__';
-  let noteText = '';
+  let noteText = noteTextFromQuery;
   if (pool) {
     const found = await pool.query('SELECT text, kind FROM notes WHERE username = $1 AND id = $2 LIMIT 1', [key, noteId]);
     if (found.rows[0]) {
-      noteText = found.rows[0].text || '';
+      noteText = found.rows[0].text || noteText;
       if (found.rows[0].kind === 'pinned') isPinTarget = true;
     }
   }
@@ -490,6 +548,7 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
       await pool.query('UPDATE accounts SET pinned_note = NULL WHERE username = $1', [key]);
     } else {
       await pool.query('DELETE FROM notes WHERE username = $1 AND id = $2', [key, noteId]);
+      if (noteText) await pool.query(`DELETE FROM notes WHERE username = $1 AND kind = 'vault' AND text = $2`, [key, noteText]);
     }
   }
   const r = pool ? await pool.query(`SELECT * FROM notes WHERE username = $1 ORDER BY (kind = 'pinned') DESC, created_at DESC LIMIT 20`, [key]) : { rows: [] };
@@ -529,12 +588,30 @@ app.delete('/api/accounts/:username/pinned-note', async (req, res) => {
   res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, notes: r.rows });
 });
 
+/* === KHUNG PHOTOBOOTH (TỐI ĐA 10 KHUNG MỖI Ô ẢNH) === */
 app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
-  if (!pool) return res.json({ frames: [] });
-  const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`, [key]);
-  res.json({ frames: r.rows });
+  const upFrames = await fetchUpstreamFrames(key);
+  if (pool) {
+    if (Array.isArray(upFrames) && upFrames.length > 0) {
+      const dbRes = await pool.query(`SELECT * FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+      const dbMap = new Map(dbRes.rows.map((r) => [String(r.id), r]));
+      for (const uf of upFrames) {
+        const local = dbMap.get(String(uf.id));
+        const img = uf.image_data || local?.image_data || '';
+        await pool.query(
+          `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, slot_count = EXCLUDED.slot_count, image_data = CASE WHEN EXCLUDED.image_data <> '' THEN EXCLUDED.image_data ELSE photobooth_frames.image_data END`,
+          [uf.id, key, uf.name, uf.slot_count, img, 'bot', uf.created_at]
+        );
+      }
+    }
+    const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+    return res.json({ frames: r.rows, max_per_slot: MAX_FRAMES_PER_SLOT });
+  }
+  res.json({ frames: upFrames || [], max_per_slot: MAX_FRAMES_PER_SLOT });
 });
 
 app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
@@ -545,16 +622,39 @@ app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const imageData = String(req.body?.image_data || '');
   const source = req.body?.source === 'drive' ? 'drive' : 'file';
   if (!imageData.startsWith('data:image/') && !/^https?:\/\//i.test(imageData)) return res.status(400).json({ error: 'Thiếu dữ liệu ảnh PNG hợp lệ.' });
+
+  if (pool) {
+    const cntRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM photobooth_frames WHERE username = $1 AND slot_count = $2`, [key, slotCount]);
+    if (cntRes.rows[0].cnt >= MAX_FRAMES_PER_SLOT) {
+      return res.status(400).json({ error: `Ô ${slotCount} ảnh đã đạt tối đa ${MAX_FRAMES_PER_SLOT} khung.` });
+    }
+  }
+
   const id = String(req.body?.id || `pb_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
   const createdAt = Date.now();
   const frameItem = { id, username: key, name, slot_count: slotCount, image_data: imageData, source, created_at: createdAt };
   const upRes = await postUpstreamFrame(key, frameItem);
-  const upstreamId = upRes?.data?.id || upRes?.data?.frame_id || upRes?.data?.data?.id || id;
+  const upstreamId = String(upRes?.data?.id || upRes?.data?.frame_id || upRes?.data?.data?.id || id);
+
   if (pool) {
-    await pool.query(`INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [String(upstreamId), key, name, slotCount, imageData, source, createdAt]);
+    await pool.query(
+      `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [upstreamId, key, name, slotCount, imageData, source, createdAt]
+    );
   }
-  const r = pool ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`, [key]) : { rows: [{ ...frameItem, id: String(upstreamId) }] };
-  res.status(201).json({ ok: true, id: String(upstreamId), upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames: r.rows });
+  const upFrames = upRes.ok ? await fetchUpstreamFrames(key) : null;
+  const r = pool
+    ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key])
+    : { rows: upFrames || [{ ...frameItem, id: upstreamId }] };
+
+  res.status(201).json({
+    ok: true,
+    id: upstreamId,
+    upstream_synced: Boolean(upRes.ok),
+    upstream_error: upRes.ok ? undefined : upRes.error,
+    max_per_slot: MAX_FRAMES_PER_SLOT,
+    frames: r.rows
+  });
 });
 
 app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res) => {
@@ -563,7 +663,7 @@ app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res
   const frameId = String(req.params.frameId || '');
   const upRes = await deleteUpstreamFrame(key, frameId);
   if (pool) await pool.query('DELETE FROM photobooth_frames WHERE username = $1 AND id = $2', [key, frameId]);
-  const r = pool ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 30`, [key]) : { rows: [] };
+  const r = pool ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]) : { rows: [] };
   res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames: r.rows });
 });
 
@@ -626,7 +726,6 @@ app.put('/api/accounts/:username/bonus-apps/:app', async (req, res) => {
   if (!BONUS_APP_KEYS.includes(appKey)) return res.status(400).json({ error: 'App không hợp lệ.' });
   const enabled = Boolean(req.body?.enabled);
 
-  // Gửi đồng bộ thẳng lên bot trước
   if (UPSTREAM_API_BASE && UPSTREAM_API_KEY) {
     const upUrl = buildUpstreamUrl(`${UPSTREAM_BONUS_APPS_PATH}/{app}`, key, { app: appKey });
     const up = await fetchUpstreamJson(upUrl, { method: 'PUT', body: JSON.stringify({ enabled }) });
@@ -645,7 +744,6 @@ app.put('/api/accounts/:username/bonus-apps/:app', async (req, res) => {
   res.json({ ok: true, upstream_synced: true, app: appKey, enabled, apps: nextApps });
 });
 
-// Bulk bật lại cả 6 app bằng DELETE /bonus-apps theo chuẩn v1.4
 app.delete('/api/accounts/:username/bonus-apps', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;

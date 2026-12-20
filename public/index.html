@@ -756,17 +756,25 @@
     function getPbStorageKey() { return `locket_pb_frames_${normalizeUserKey(verifiedUser) || 'guest'}`; }
     function loadPbFramesLocal() { try { return JSON.parse(sessionStorage.getItem(getPbStorageKey()) || '[]'); } catch { return []; } }
 
+    function extractFramesList(data) {
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.frames)) return data.frames;
+      if (Array.isArray(data?.items)) return data.items;
+      if (Array.isArray(data?.data?.frames)) return data.data.frames;
+      return null;
+    }
+
     function updatePbCounters(frames) {
       document.getElementById('pbFramesCount').textContent = String(frames.length);
       for (let s = 1; s <= 4; s++) {
-        const cnt = frames.filter(f => Number(f.slot_count) === s).length;
+        const cnt = frames.filter(f => Number(f.slot_count ?? f.slots ?? f.slot ?? 0) === s).length;
         const el = document.getElementById(`slotMini${s}`);
         if (el) el.textContent = `${cnt}/${MAX_FRAMES_PER_SLOT}`;
       }
       const summary = document.getElementById('pbSlotSummary');
       if (summary) {
         summary.innerHTML = [1, 2, 3, 4].map(s => {
-          const cnt = frames.filter(f => Number(f.slot_count) === s).length;
+          const cnt = frames.filter(f => Number(f.slot_count ?? f.slots ?? f.slot ?? 0) === s).length;
           return `<div class="pb-slot-chip">${s} ảnh (${cnt}/${MAX_FRAMES_PER_SLOT})</div>`;
         }).join('');
       }
@@ -779,17 +787,19 @@
     }
 
     async function refreshPbFramesFromServer() {
-      if (!verifiedUser) return updatePbCounters(loadPbFramesLocal());
-      const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`);
-      if (r.ok && Array.isArray(r.data?.frames)) {
-        const local = loadPbFramesLocal();
-        const serverFrames = r.data.frames;
-        const merged = serverFrames.length ? serverFrames : local;
-        savePbFramesLocal(merged);
-        if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
-      } else {
+      if (!verifiedUser) {
         updatePbCounters(loadPbFramesLocal());
+        return null;
       }
+      const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`);
+      const serverFrames = extractFramesList(r.data);
+      if (r.ok && Array.isArray(serverFrames)) {
+        savePbFramesLocal(serverFrames);
+        if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
+        return serverFrames;
+      }
+      updatePbCounters(loadPbFramesLocal());
+      return null;
     }
 
     async function confirmCreatePbFrame() {
@@ -798,7 +808,7 @@
       if (!updatePbSlotValidationUI()) return;
 
       const currentFrames = loadPbFramesLocal();
-      const slotUsed = currentFrames.filter(f => Number(f.slot_count) === pbSlotCount).length;
+      const slotUsed = currentFrames.filter(f => Number(f.slot_count ?? f.slots ?? f.slot ?? 0) === pbSlotCount).length;
       if (slotUsed >= MAX_FRAMES_PER_SLOT) {
         return toast(`Ô ${pbSlotCount} ảnh đã đủ ${MAX_FRAMES_PER_SLOT}/${MAX_FRAMES_PER_SLOT} khung`);
       }
@@ -838,19 +848,36 @@
           return;
         }
 
-        const serverFrames = Array.isArray(r.data?.frames) ? r.data.frames : [];
-        const createdItem = { ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source };
-        const nextFrames = serverFrames.length
-          ? serverFrames
-          : [createdItem, ...currentFrames.filter(f => String(f.id) !== createdItem.id)];
+        const createdId = String(r.data?.id || r.data?.frame?.id || item.id);
+        let syncedFrames = extractFramesList(r.data);
+        let confirmedOnBot = Boolean(r.data?.upstream_synced || r.data?.synced);
 
-        savePbFramesLocal(nextFrames);
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const fetched = await refreshPbFramesFromServer();
+          if (Array.isArray(fetched)) {
+            syncedFrames = fetched;
+            const matched = fetched.some(f =>
+              String(f.id ?? f._id ?? '') === createdId ||
+              (String(f.name || '').trim() === name && Number(f.slot_count ?? f.slots ?? f.slot ?? 0) === pbSlotCount)
+            );
+            if (matched) {
+              confirmedOnBot = true;
+              break;
+            }
+          }
+          await new Promise(res => setTimeout(res, 1200));
+        }
+
+        if (Array.isArray(syncedFrames)) {
+          savePbFramesLocal(syncedFrames);
+        }
+
         if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
 
-        if (r.data?.upstream_synced) {
+        if (confirmedOnBot) {
           toast(`Tạo khung "${name}" thành công (Web + Bot) ✅`);
         } else {
-          toast(`Tạo khung "${name}" thành công trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
+          toast(`⚠️ Đã gửi yêu cầu nhưng chưa xác nhận khung "${name}" trên bot, bấm "Xem khung đã có" để kiểm tra lại.`);
         }
       } finally {
         pbCreating = false;
@@ -872,9 +899,11 @@
       const wrap = document.getElementById('pbFramesList');
       wrap.innerHTML = frames.length ? '' : '<div class="panel-sub">Chưa có khung nào.</div>';
       frames.forEach(f => {
-        const busy = pbDeletingIds.has(String(f.id));
+        const fid = String(f.id ?? f._id ?? f.name);
+        const slotNum = Number(f.slot_count ?? f.slots ?? f.slot ?? pbSlotCount);
+        const busy = pbDeletingIds.has(fid);
         const row = document.createElement('div'); row.className = 'pb-frame-row';
-        row.innerHTML = `<div><b>${f.name}</b><div style="font-size:11.5px;color:#fbbf24;">${f.slot_count} ảnh</div></div><button type="button" class="btn-danger" ${busy ? 'disabled' : ''} onclick="deletePbFrame('${f.id}')">${busy ? 'Đang gỡ...' : 'Gỡ'}</button>`;
+        row.innerHTML = `<div><b>${f.name}</b><div style="font-size:11.5px;color:#fbbf24;">${slotNum} ảnh</div></div><button type="button" class="btn-danger" ${busy ? 'disabled' : ''} onclick="deletePbFrame('${fid}')">${busy ? 'Đang gỡ...' : 'Gỡ'}</button>`;
         wrap.appendChild(row);
       });
     }
@@ -883,7 +912,7 @@
       if (pbDeletingIds.has(idStr)) return;
       pbDeletingIds.add(idStr);
       const prevFrames = loadPbFramesLocal();
-      savePbFramesLocal(prevFrames.filter(f => String(f.id) !== idStr));
+      savePbFramesLocal(prevFrames.filter(f => String(f.id ?? f._id ?? f.name) !== idStr));
       renderPbFramesList();
       toast('⏳ Đang gỡ khung trên bot...');
 
@@ -895,7 +924,9 @@
           renderPbFramesList();
           return toast(`❌ Gỡ thất bại (${r.status || 'ERR'}): ${r.data?.error || 'Không rõ lỗi'}`);
         }
-        if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
+        const serverFrames = extractFramesList(r.data);
+        if (Array.isArray(serverFrames)) savePbFramesLocal(serverFrames);
+        else await refreshPbFramesFromServer();
         renderPbFramesList();
         toast(r.data?.upstream_synced ? 'Đã gỡ khung thành công (Web + Bot) ✅' : `Đã gỡ khung trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
         return;

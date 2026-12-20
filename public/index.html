@@ -650,7 +650,6 @@
 
             if (!boxes.length) return resolve(0);
 
-            // Gộp các mảnh trong suốt bị chữ/sticker cắt đôi nếu gần nhau (chống báo 2 ô cho khung 1 ô)
             const mergeGap = Math.round(w * 0.12);
             const merged = boxes.map(b => ({ ...b }));
             let changed = true;
@@ -787,6 +786,7 @@
       document.getElementById('pbPreviewWrap').classList.add('hidden');
       document.getElementById('btnConfirmCreateFrame').classList.add('hidden');
       document.getElementById('pbSlotMismatchBox').classList.add('hidden');
+      document.getElementById('pbSourcePicker').classList.add('hidden');
       document.getElementById('pbFileStatus').textContent = 'Không có tệp nào được chọn';
     }
     function getPbStorageKey() { return `locket_pb_frames_${normalizeUserKey(verifiedUser) || 'guest'}`; }
@@ -866,9 +866,13 @@
       btn.textContent = '⏳ Đang tạo khung...';
       toast('⏳ Đang tạo khung trên bot...');
 
+      let createdSuccess = false;
+
       try {
         if (!verifiedUser) {
           savePbFramesLocal([item, ...currentFrames]);
+          createdSuccess = true;
+          clearPbSelectedFile();
           toast(`Tạo khung "${name}" thành công ✅`);
           return;
         }
@@ -916,6 +920,8 @@
         if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
 
         if (confirmedOnBot && !explicitFalseSync) {
+          createdSuccess = true;
+          clearPbSelectedFile();
           toast(`Tạo khung "${name}" thành công (Web + Bot) ✅`);
         } else {
           toast(`⚠️ Đã gửi nhưng bot chưa xác nhận khung "${name}" (${r.data?.upstream_error || 'kiểm tra lại trên bot'})`);
@@ -924,6 +930,9 @@
         pbCreating = false;
         btn.disabled = false;
         btn.textContent = '✅ Xác nhận tạo khung';
+        if (createdSuccess) {
+          btn.classList.add('hidden');
+        }
       }
     }
 
@@ -969,11 +978,13 @@
         if (Array.isArray(serverFrames)) savePbFramesLocal(serverFrames);
         else await refreshPbFramesFromServer();
         renderPbFramesList();
+        clearPbSelectedFile();
         toast(r.data?.upstream_synced ? 'Đã gỡ khung thành công (Web + Bot) ✅' : `Đã gỡ khung trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
         return;
       }
       pbDeletingIds.delete(idStr);
       renderPbFramesList();
+      clearPbSelectedFile();
       toast('Đã gỡ khung thành công ✅');
     }
 

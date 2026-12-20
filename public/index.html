@@ -288,7 +288,7 @@
             <button type="button" class="slot-btn" data-slots="3" onclick="selectPbSlot(3)">3 ảnh<small id="slotMini3">0/10</small></button>
             <button type="button" class="slot-btn" data-slots="4" onclick="selectPbSlot(4)">4 ảnh<small id="slotMini4">0/10</small></button>
           </div>
-          <div class="pb-warn-box hidden" id="pbSlotMismatchBox"></div>
+          <div class="pb-warn-box hidden" id="pbSlotMismatchBox">không hợp lệ, vui lòng chọn đúng số ô ảnh</div>
           <div class="field-label">Chọn file ảnh khung (PNG có nền/ô ảnh trong suốt)</div>
           <input type="file" id="pbFileInput" accept="image/png,image/*" class="hidden" onchange="handlePbFileChange(event)" />
           <div class="file-status-note" id="pbFileStatus">Không có tệp nào được chọn</div>
@@ -468,6 +468,8 @@
 
       setTab(savedTab, false);
       selectCustomSection(savedSection, false);
+      // Luôn reset về 2 ảnh mỗi lần reload theo yêu cầu
+      selectPbSlot(2);
 
       if (!isIdle && savedUser && savedPin) {
         document.getElementById('targetUser').value = savedUser;
@@ -479,7 +481,7 @@
 
       if (!isIdle && savedAdmin) {
         adminPass = savedAdmin;
-        showAdminArea(true, savedTab === 'admin');
+        showAdminArea(true, false);
       } else if (savedTab === 'admin') {
         adminPass = '';
         sessionStorage.removeItem('admin_pass');
@@ -493,7 +495,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
     }
 
     function setTab(t, persist = true) {
@@ -520,7 +522,7 @@
     function loadVaultNotes() { try { return JSON.parse(sessionStorage.getItem(getVaultKey()) || '[]'); } catch { return []; } }
     function saveVaultNotes(arr) { sessionStorage.setItem(getVaultKey(), JSON.stringify(arr.slice(0, 20))); document.getElementById('savedCountLabel').textContent = String(arr.length); }
 
-    async function callApi(url, options = {}, overridePin = null, timeoutMs = 15000) {
+    async function callApi(url, options = {}, overridePin = null, timeoutMs = 25000) {
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       const pinToUse = overridePin !== null ? overridePin : verifiedPin;
       if (pinToUse) headers['x-user-pin'] = pinToUse;
@@ -643,7 +645,7 @@
       });
     }
 
-    function prepareFrameDataUrl(src, maxSide = 1080) {
+    function prepareFrameDataUrl(src, maxSide = 900) {
       return new Promise((resolve) => {
         if (!src.startsWith('data:image/')) return resolve(src);
         const img = new Image();
@@ -680,10 +682,10 @@
       document.getElementById('pbPreviewImg').src = pbDraftImage;
 
       if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
-        box.textContent = `Ảnh này có ${pbDetectedSlots} ô trong suốt, không khớp với lựa chọn ${pbSlotCount} ảnh. Hãy chọn đúng "${pbDetectedSlots} ảnh" hoặc đổi ảnh khác.`;
+        box.textContent = 'không hợp lệ, vui lòng chọn đúng số ô ảnh';
         box.classList.remove('hidden');
         btn.classList.add('hidden');
-        document.getElementById('pbPreviewCaption').textContent = `Phát hiện ${pbDetectedSlots} ô ảnh (đang chọn ${pbSlotCount} ảnh)`;
+        document.getElementById('pbPreviewCaption').textContent = 'không hợp lệ, vui lòng chọn đúng số ô ảnh';
         return false;
       }
       box.classList.add('hidden');
@@ -763,7 +765,11 @@
       if (!verifiedUser) return updatePbCounters(loadPbFramesLocal());
       const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`);
       if (r.ok && Array.isArray(r.data?.frames)) {
-        savePbFramesLocal(r.data.frames);
+        const local = loadPbFramesLocal();
+        const serverFrames = r.data.frames;
+        // Nếu bot đã có khung nhưng server trả rỗng do cache/độ trễ thì giữ local để không tụt về 0
+        const merged = serverFrames.length ? serverFrames : local;
+        savePbFramesLocal(merged);
         if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
       } else {
         updatePbCounters(loadPbFramesLocal());
@@ -776,7 +782,7 @@
 
       if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
         updatePbSlotValidationUI();
-        return toast(`Ảnh có ${pbDetectedSlots} ô, hãy chọn đúng ${pbDetectedSlots} ảnh`);
+        return toast('không hợp lệ, vui lòng chọn đúng số ô ảnh');
       }
 
       const currentFrames = loadPbFramesLocal();
@@ -786,7 +792,7 @@
       }
 
       const name = (document.getElementById('pbFrameName').value || 'Khung ảnh custom').trim().slice(0, 32) || 'Khung ảnh custom';
-      const optimizedImage = await prepareFrameDataUrl(pbDraftImage, 1080);
+      const optimizedImage = await prepareFrameDataUrl(pbDraftImage, 900);
       const item = {
         id: `pb_${Date.now()}`,
         name,
@@ -804,18 +810,17 @@
 
       if (!verifiedUser) {
         savePbFramesLocal([item, ...currentFrames]);
-        clearPbSelectedFile();
         pbCreating = false;
         btn.disabled = false;
         btn.textContent = '✅ Xác nhận tạo khung';
-        return toast(`Đã tạo khung "${name}" thành công ✅`);
+        return toast(`Tạo khung "${name}" thành công ✅`);
       }
 
       const u = normalizeUserKey(verifiedUser);
       const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/photobooth-frames`, {
         method: 'POST',
         body: JSON.stringify(item)
-      }, null, 25000);
+      }, null, 30000);
 
       pbCreating = false;
       btn.disabled = false;
@@ -826,18 +831,18 @@
       }
 
       const serverFrames = Array.isArray(r.data?.frames) ? r.data.frames : [];
+      const createdItem = { ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source };
       const nextFrames = serverFrames.length
         ? serverFrames
-        : [{ ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source }, ...currentFrames];
+        : [createdItem, ...currentFrames.filter(f => String(f.id) !== createdItem.id)];
 
       savePbFramesLocal(nextFrames);
-      clearPbSelectedFile();
       if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
 
       if (r.data?.upstream_synced) {
-        toast(`✅ Tạo khung "${name}" thành công & đồng bộ bot`);
+        toast(`Tạo khung "${name}" thành công (Web + Bot) ✅`);
       } else {
-        toast(`⚠️ Đã tạo khung "${name}" trên web (bot lỗi: ${r.data?.upstream_error || 'chưa sync'})`);
+        toast(`Tạo khung "${name}" thành công trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
       }
     }
 
@@ -879,12 +884,12 @@
         }
         if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
         renderPbFramesList();
-        toast(r.data?.upstream_synced ? '✅ Đã gỡ khung trên bot & app' : `⚠️ Đã gỡ trên web (bot lỗi: ${r.data?.upstream_error || 'chưa sync'})`);
+        toast(r.data?.upstream_synced ? 'Đã gỡ khung thành công (Web + Bot) ✅' : `Đã gỡ khung trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
         return;
       }
       pbDeletingIds.delete(idStr);
       renderPbFramesList();
-      toast('✅ Đã gỡ khung thành công');
+      toast('Đã gỡ khung thành công ✅');
     }
 
     function unlockCustomArea(u, p) {

@@ -9,6 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
 
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -16,6 +17,7 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 const GUIDE_VIDEO_URL = process.env.GUIDE_VIDEO_URL || '';
 const DATABASE_URL = process.env.DATABASE_URL || '';
+const DNS_DOH_URL = process.env.DNS_DOH_URL || 'https://dns.adguard-dns.com/dns-query';
 
 // Chuẩn API v1.4
 const UPSTREAM_API_BASE = (process.env.UPSTREAM_API_BASE || 'https://caidat.xyz/api/v1').replace(/\/+$/, '');
@@ -83,6 +85,15 @@ function normalizeUser(raw) {
     .toLowerCase();
 }
 
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 function isAdminRequest(req) {
   return Boolean(req.headers['x-admin-pass'] && req.headers['x-admin-pass'] === ADMIN_PASS);
 }
@@ -116,6 +127,10 @@ async function ensureAccount(username) {
   );
   const r = await pool.query('SELECT * FROM accounts WHERE username = $1', [username]);
   const acc = r.rows[0];
+  if (!acc.dns_token) {
+    await pool.query('UPDATE accounts SET dns_token = $1 WHERE username = $2', [dnsToken, username]);
+    acc.dns_token = dnsToken;
+  }
   acc.bonus_apps = { ...defaultApps, ...(acc.bonus_apps || {}) };
   return acc;
 }
@@ -476,8 +491,66 @@ async function mergeAndPersistNotes(username, upstreamItems = null) {
 }
 
 function buildDnsPayload(req, acc) {
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
-  return { token: acc.dns_token, mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${acc.dns_token}.mobileconfig` };
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+  const baseUrl = `${proto}://${host}`;
+  return {
+    token: acc.dns_token,
+    mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${acc.dns_token}.mobileconfig`
+  };
+}
+
+function buildMobileConfigXml(username) {
+  const safeUser = escapeXml(username);
+  const safeDoh = escapeXml(DNS_DOH_URL);
+  const outerUuid = crypto.randomUUID().toUpperCase();
+  const dnsUuid = crypto.randomUUID().toUpperCase();
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>DNSSettings</key>
+      <dict>
+        <key>DNSProtocol</key>
+        <string>HTTPS</string>
+        <key>ServerURL</key>
+        <string>${safeDoh}</string>
+      </dict>
+      <key>PayloadDescription</key>
+      <string>Cau hinh DNS DoH cho ${safeUser}</string>
+      <key>PayloadDisplayName</key>
+      <string>Locket Gold DNS (${safeUser})</string>
+      <key>PayloadIdentifier</key>
+      <string>com.locketgold.dns.${safeUser}.settings</string>
+      <key>PayloadType</key>
+      <string>com.apple.dnsSettings.managed</string>
+      <key>PayloadUUID</key>
+      <string>${dnsUuid}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>ProhibitDisablement</key>
+      <false/>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Ho so DNS Locket Gold Studio cho ${safeUser}</string>
+  <key>PayloadDisplayName</key>
+  <string>Locket Gold DNS - ${safeUser}</string>
+  <key>PayloadIdentifier</key>
+  <string>com.locketgold.dns.${safeUser}</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>${outerUuid}</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
 }
 
 app.get('/api/config', (req, res) => res.json({
@@ -677,7 +750,6 @@ app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
 
   let upstreamId = id;
   let upstreamSynced = false;
-  let upstreamError = undefined;
 
   if (upstreamEnabled) {
     const upRes = await postUpstreamFrame(key, frameItem);
@@ -714,7 +786,6 @@ app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
       ok: true,
       id: upstreamId,
       upstream_synced: upstreamSynced,
-      upstream_error: upstreamError,
       max_per_slot: MAX_FRAMES_PER_SLOT,
       frames: r.rows
     });
@@ -742,21 +813,28 @@ app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res
   res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames });
 });
 
+/* === HỒ SƠ DNS (.mobileconfig CHUẨN iOS, CÓ PayloadContent) === */
 app.get('/api/dns/:username/:token.mobileconfig', async (req, res) => {
   const key = normalizeUser(req.params.username);
-  if (!pool) return res.status(404).send('DNS profile not found');
-  const r = await pool.query('SELECT * FROM accounts WHERE username = $1', [key]);
-  const acc = r.rows[0];
-  if (!acc || acc.dns_token !== req.params.token) return res.status(404).send('DNS profile not found');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadDisplayName</key><string>Locket Gold DNS - ${acc.username}</string><key>PayloadIdentifier</key><string>com.locketgold.dns.${acc.username}</string><key>PayloadType</key><string>Configuration</string><key>PayloadUUID</key><string>${crypto.randomUUID().toUpperCase()}</string><key>PayloadVersion</key><integer>1</integer></dict></plist>`;
-  res.setHeader('Content-Type', 'application/x-apple-aspen-config');
+  const token = String(req.params.token || '').trim();
+  if (!key || !token) return res.status(400).send('Invalid DNS request');
+
+  const acc = await ensureAccount(key);
+  if (pool && acc.dns_token && acc.dns_token !== token) {
+    return res.status(404).send('DNS profile not found');
+  }
+
+  const xml = buildMobileConfigXml(acc.username);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${acc.username}-dns.mobileconfig"`);
-  res.send(xml);
+  res.status(200).send(xml);
 });
 
 app.get('/api/accounts/:username/dns', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
+  res.setHeader('Cache-Control', 'no-store');
   res.json(buildDnsPayload(req, await ensureAccount(key)));
 });
 
@@ -764,7 +842,11 @@ app.post('/api/accounts/:username/dns/rotate', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
   const token = crypto.randomBytes(6).toString('hex');
-  if (pool) { await ensureAccount(key); await pool.query('UPDATE accounts SET dns_token = $1 WHERE username = $2', [token, key]); }
+  await ensureAccount(key);
+  if (pool) {
+    await pool.query('UPDATE accounts SET dns_token = $1 WHERE username = $2', [token, key]);
+  }
+  res.setHeader('Cache-Control', 'no-store');
   res.json(buildDnsPayload(req, { username: key, dns_token: token }));
 });
 

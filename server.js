@@ -7,8 +7,8 @@ import { fileURLToPath } from 'url';
 const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 const app = express();
+
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -34,12 +34,10 @@ const BANK_CONFIG = {
   bank_account: process.env.BANK_ACCOUNT || '0000000000',
   bank_owner: process.env.BANK_OWNER || 'LOCKET GOLD STUDIO'
 };
-
 const PLANS = {
   '1y': { id: '1y', name: 'Locket Gold 1 Năm', amount: 49000 },
   vv: { id: 'vv', name: 'Locket Gold Vĩnh Viễn', amount: 89000 }
 };
-
 const BONUS_APP_KEYS = ['youtube', 'spotify', 'soundcloud', 'meitu', 'wink', 'duolingo'];
 const MAX_FRAMES_PER_SLOT = 10;
 
@@ -67,7 +65,6 @@ async function initDb() {
     );
     ALTER TABLE notes ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'vault';
     CREATE INDEX IF NOT EXISTS idx_notes_username_created ON notes (username, created_at DESC);
-
     CREATE TABLE IF NOT EXISTS photobooth_frames (
       id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL,
       slot_count INT NOT NULL DEFAULT 2, image_data TEXT NOT NULL,
@@ -123,7 +120,6 @@ async function ensureAccount(username) {
   return acc;
 }
 
-// Bắt buộc xác thực PIN (trừ Admin). Nếu chưa có PIN trong DB thì cấp 1 lần hoặc chặn nếu không khớp.
 async function authorizeAccount(req, res, username) {
   if (isAdminRequest(req)) return true;
   const providedPin = String(req.headers['x-user-pin'] || '').trim();
@@ -153,7 +149,7 @@ function buildUpstreamUrl(template, username, extra = {}) {
 
 async function fetchUpstreamJson(url, options = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await fetch(url, {
       ...options,
@@ -242,18 +238,13 @@ function normalizeUpstreamNotes(raw, username = '') {
     .filter((n) => n.text);
 }
 
-/* Kho Note riêng: giữ nguyên luồng tạo, đồng bộ xoá chắc chắn trên bot */
 async function postUpstreamVault(key, payload) {
   if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return { ok: false, status: 0, error: 'Chưa cấu hình API Key' };
   const url = buildUpstreamUrl(UPSTREAM_VAULT_PATH, key);
   try {
     const up = await fetchUpstreamJson(url, {
       method: 'POST',
-      body: JSON.stringify({
-        text: payload.text,
-        theme: payload.theme || 'random',
-        snow: Boolean(payload.snow)
-      })
+      body: JSON.stringify({ text: payload.text, theme: payload.theme || 'random', snow: Boolean(payload.snow) })
     });
     if (up.ok) return { ok: true, status: up.status, url, data: up.data };
     return { ok: false, status: up.status, error: up.data?.error || up.data?.message || `HTTP ${up.status}` };
@@ -275,7 +266,6 @@ async function listUpstreamNotes(key) {
 
 async function deleteUpstreamVault(key, noteId, noteText = '') {
   if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return { ok: false, status: 0, error: 'Chưa cấu hình API Key' };
-
   const currentList = await listUpstreamNotes(key);
   const candidateIds = new Set();
   if (noteId) candidateIds.add(String(noteId));
@@ -287,11 +277,9 @@ async function deleteUpstreamVault(key, noteId, noteText = '') {
       }
     }
   }
-
   const idsToTry = candidateIds.size ? Array.from(candidateIds) : [String(noteId)];
   let lastStatus = 502;
   let lastErr = 'Không xoá được trên bot';
-
   for (const targetId of idsToTry) {
     const targets = [
       { method: 'DELETE', url: buildUpstreamUrl(UPSTREAM_VAULT_DELETE_PATH, key, { noteId: targetId }), body: null },
@@ -306,7 +294,6 @@ async function deleteUpstreamVault(key, noteId, noteText = '') {
           ...(t.body ? { body: JSON.stringify(t.body) } : {})
         });
         if (up.ok || up.status === 404) {
-          // Kiểm tra lại danh sách từ bot xem note đã biến mất chưa
           const after = await listUpstreamNotes(key);
           const stillExists = Array.isArray(after)
             ? after.some((n) => n.kind !== 'pinned' && (String(n.id) === targetId || (noteText && n.text.trim() === noteText.trim())))
@@ -323,7 +310,6 @@ async function deleteUpstreamVault(key, noteId, noteText = '') {
   return { ok: false, status: lastStatus, error: lastErr };
 }
 
-/* Ghi chú ghim đồng bộ bot */
 async function postUpstreamPinned(key, body) {
   if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return { ok: false, status: 0, error: 'Chưa cấu hình API Key' };
   const url = buildUpstreamUrl(UPSTREAM_PIN_PATH, key);
@@ -351,7 +337,7 @@ async function deleteUpstreamPinned(key) {
   }
 }
 
-/* Khung Photobooth đồng bộ bot */
+/* Khung Photobooth đồng bộ 2 chiều thật với bot */
 function normalizeUpstreamFrames(raw, username) {
   const list = Array.isArray(raw)
     ? raw
@@ -367,7 +353,9 @@ function normalizeUpstreamFrames(raw, username) {
       id: String(f.id ?? f.frame_id ?? f._id ?? `up_pb_${i}`),
       username,
       name: String(f.name ?? f.title ?? `Khung ${i + 1}`).slice(0, 32),
-      slot_count: [1, 2, 3, 4].includes(Number(f.shots ?? f.slot_count ?? f.slots)) ? Number(f.shots ?? f.slot_count ?? f.slots) : 2,
+      slot_count: [1, 2, 3, 4].includes(Number(f.shots ?? f.slot_count ?? f.slots ?? f.slot))
+        ? Number(f.shots ?? f.slot_count ?? f.slots ?? f.slot)
+        : 2,
       image_data: String(f.preview_url || f.image_url || f.preview_image_base64 || f.image_base64 || ''),
       source: 'bot',
       created_at: Number(f.created_at ?? Date.now() - i)
@@ -386,12 +374,41 @@ async function fetchUpstreamFrames(key) {
   }
 }
 
+async function syncFramesDbWithUpstream(key, upFrames) {
+  if (!pool || !Array.isArray(upFrames)) return null;
+  const dbRes = await pool.query(`SELECT * FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+  const dbMap = new Map(dbRes.rows.map((r) => [String(r.id), r]));
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM photobooth_frames WHERE username = $1', [key]);
+    for (const uf of upFrames.slice(0, 60)) {
+      const local = dbMap.get(String(uf.id));
+      const img = uf.image_data || local?.image_data || '';
+      await client.query(
+        `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [uf.id, key, uf.name, uf.slot_count, img, 'bot', uf.created_at]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+  return r.rows;
+}
+
 async function postUpstreamFrame(key, frame) {
   if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) return { ok: false, status: 0, error: 'Chưa cấu hình API Key' };
   const url = buildUpstreamUrl(UPSTREAM_FRAMES_PATH, key);
   const body = {
     name: frame.name,
     shots: frame.slot_count,
+    slot_count: frame.slot_count,
     ...(frame.image_data.startsWith('data:image/')
       ? { image_base64: frame.image_data, preview_image_base64: frame.image_data }
       : { image_url: frame.image_data })
@@ -463,25 +480,25 @@ function buildDnsPayload(req, acc) {
   return { token: acc.dns_token, mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${acc.dns_token}.mobileconfig` };
 }
 
-app.get('/api/config', (req, res) => res.json({ guide_video_url: GUIDE_VIDEO_URL, db_enabled: Boolean(pool), sync_enabled: Boolean(UPSTREAM_API_BASE && UPSTREAM_API_KEY), api_version: 'v1.4', max_frames_per_slot: MAX_FRAMES_PER_SLOT }));
+app.get('/api/config', (req, res) => res.json({
+  guide_video_url: GUIDE_VIDEO_URL,
+  db_enabled: Boolean(pool),
+  sync_enabled: Boolean(UPSTREAM_API_BASE && UPSTREAM_API_KEY),
+  api_version: 'v1.4',
+  max_frames_per_slot: MAX_FRAMES_PER_SLOT
+}));
 
-// Kiểm tra tài khoản: luôn báo pin_required: true nếu có PIN (hoặc bật API), và chỉ verify PIN khi người dùng nhập
 app.get('/api/lookup', async (req, res) => {
   const key = normalizeUser(req.query.input);
   if (!key) return res.status(400).json({ error: 'Thiếu username hoặc link Locket.' });
   await ensureAccount(key);
-  let pin = await getPin(key);
+  const pin = await getPin(key);
   if (!pin && pool) {
-    // Nếu tài khoản đã tồn tại trên upstream nhưng chưa có PIN local, vẫn yêu cầu cấp PIN qua Admin/Mua gói
     return res.status(403).json({ error: 'Tài khoản chưa được cấp mã PIN. Vui lòng kích hoạt hoặc liên hệ Admin.' });
   }
   const providedPin = String(req.headers['x-user-pin'] || '').trim();
-  if (!providedPin) {
-    return res.status(401).json({ error: 'Vui lòng nhập mã PIN 4 số.' });
-  }
-  if (pin && providedPin !== String(pin)) {
-    return res.status(401).json({ error: 'Mã PIN không đúng.' });
-  }
+  if (!providedPin) return res.status(401).json({ error: 'Vui lòng nhập mã PIN 4 số.' });
+  if (pin && providedPin !== String(pin)) return res.status(401).json({ error: 'Mã PIN không đúng.' });
   res.json({ ok: true, username: key, pin_required: true });
 });
 
@@ -565,9 +582,7 @@ app.delete('/api/accounts/:username/notes/:noteId', async (req, res) => {
     }
   }
   const upRes = isPinTarget ? await deleteUpstreamPinned(key) : await deleteUpstreamVault(key, noteId, noteText);
-  if (!upRes.ok) {
-    return res.status(502).json({ ok: false, upstream_synced: false, error: `Chưa xoá được trên bot: ${upRes.error}` });
-  }
+  if (!upRes.ok) return res.status(502).json({ ok: false, upstream_synced: false, error: `Chưa xoá được trên bot: ${upRes.error}` });
   if (pool) {
     if (isPinTarget) {
       await pool.query(`DELETE FROM notes WHERE username = $1 AND (id = $2 OR id LIKE 'pin_%' OR kind = 'pinned')`, [key, noteId]);
@@ -614,30 +629,20 @@ app.delete('/api/accounts/:username/pinned-note', async (req, res) => {
   res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, notes: merged });
 });
 
-/* === KHUNG PHOTOBOOTH (TỐI ĐA 10 KHUNG MỖI Ô ẢNH) === */
+/* === KHUNG PHOTOBOOTH (ĐỒNG BỘ 2 CHIỀU, TỐI ĐA 10 KHUNG MỖI Ô ẢNH) === */
 app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
   const upFrames = await fetchUpstreamFrames(key);
-  if (pool) {
-    if (Array.isArray(upFrames) && upFrames.length > 0) {
-      const dbRes = await pool.query(`SELECT * FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
-      const dbMap = new Map(dbRes.rows.map((r) => [String(r.id), r]));
-      for (const uf of upFrames) {
-        const local = dbMap.get(String(uf.id));
-        const img = uf.image_data || local?.image_data || '';
-        await pool.query(
-          `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)
-           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, slot_count = EXCLUDED.slot_count, image_data = CASE WHEN EXCLUDED.image_data <> '' THEN EXCLUDED.image_data ELSE photobooth_frames.image_data END`,
-          [uf.id, key, uf.name, uf.slot_count, img, 'bot', uf.created_at]
-        );
-      }
-    }
-    const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
-    return res.json({ frames: r.rows, max_per_slot: MAX_FRAMES_PER_SLOT, upstream_synced: Array.isArray(upFrames) });
+  if (Array.isArray(upFrames)) {
+    const synced = pool ? await syncFramesDbWithUpstream(key, upFrames) : upFrames;
+    return res.json({ frames: synced, max_per_slot: MAX_FRAMES_PER_SLOT, upstream_synced: true });
   }
-  res.json({ frames: upFrames || [], max_per_slot: MAX_FRAMES_PER_SLOT, upstream_synced: Array.isArray(upFrames) });
+  if (pool) {
+    const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+    return res.json({ frames: r.rows, max_per_slot: MAX_FRAMES_PER_SLOT, upstream_synced: false });
+  }
+  res.json({ frames: [], max_per_slot: MAX_FRAMES_PER_SLOT, upstream_synced: false });
 });
 
 app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
@@ -647,9 +652,19 @@ app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const slotCount = [1, 2, 3, 4].includes(Number(req.body?.slot_count)) ? Number(req.body?.slot_count) : 2;
   const imageData = String(req.body?.image_data || '');
   const source = req.body?.source === 'drive' ? 'drive' : 'file';
-  if (!imageData.startsWith('data:image/') && !/^https?:\/\//i.test(imageData)) return res.status(400).json({ error: 'Thiếu dữ liệu ảnh PNG hợp lệ.' });
+  if (!imageData.startsWith('data:image/') && !/^https?:\/\//i.test(imageData)) {
+    return res.status(400).json({ error: 'Thiếu dữ liệu ảnh PNG hợp lệ.' });
+  }
 
-  if (pool) {
+  const upstreamEnabled = Boolean(UPSTREAM_API_BASE && UPSTREAM_API_KEY);
+  const upFramesBefore = upstreamEnabled ? await fetchUpstreamFrames(key) : null;
+  if (Array.isArray(upFramesBefore)) {
+    if (pool) await syncFramesDbWithUpstream(key, upFramesBefore);
+    const upSlotCount = upFramesBefore.filter((f) => Number(f.slot_count) === slotCount).length;
+    if (upSlotCount >= MAX_FRAMES_PER_SLOT) {
+      return res.status(400).json({ error: `Ô ${slotCount} ảnh đã đạt tối đa ${MAX_FRAMES_PER_SLOT} khung.` });
+    }
+  } else if (pool) {
     const cntRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM photobooth_frames WHERE username = $1 AND slot_count = $2`, [key, slotCount]);
     if (cntRes.rows[0].cnt >= MAX_FRAMES_PER_SLOT) {
       return res.status(400).json({ error: `Ô ${slotCount} ảnh đã đạt tối đa ${MAX_FRAMES_PER_SLOT} khung.` });
@@ -659,27 +674,58 @@ app.post('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const id = String(req.body?.id || `pb_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
   const createdAt = Date.now();
   const frameItem = { id, username: key, name, slot_count: slotCount, image_data: imageData, source, created_at: createdAt };
-  const upRes = await postUpstreamFrame(key, frameItem);
-  const upstreamId = String(upRes?.data?.id || upRes?.data?.frame_id || upRes?.data?.data?.id || id);
+
+  let upstreamId = id;
+  let upstreamSynced = false;
+  let upstreamError = undefined;
+
+  if (upstreamEnabled) {
+    const upRes = await postUpstreamFrame(key, frameItem);
+    if (!upRes.ok) {
+      return res.status(upRes.status >= 400 && upRes.status < 500 ? upRes.status : 502).json({
+        ok: false,
+        upstream_synced: false,
+        error: upRes.error || 'Bot từ chối tạo khung.'
+      });
+    }
+    upstreamSynced = true;
+    upstreamId = String(upRes?.data?.id || upRes?.data?.frame_id || upRes?.data?.data?.id || id);
+    const upFramesAfter = await fetchUpstreamFrames(key);
+    if (Array.isArray(upFramesAfter)) {
+      const synced = pool ? await syncFramesDbWithUpstream(key, upFramesAfter) : upFramesAfter;
+      return res.status(201).json({
+        ok: true,
+        id: upstreamId,
+        upstream_synced: true,
+        max_per_slot: MAX_FRAMES_PER_SLOT,
+        frames: synced
+      });
+    }
+  }
 
   if (pool) {
     await pool.query(
-      `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [upstreamId, key, name, slotCount, imageData, upRes.ok ? 'bot' : source, createdAt]
+      `INSERT INTO photobooth_frames (id, username, name, slot_count, image_data, source, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+      [upstreamId, key, name, slotCount, imageData, upstreamSynced ? 'bot' : source, createdAt]
     );
+    const r = await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]);
+    return res.status(201).json({
+      ok: true,
+      id: upstreamId,
+      upstream_synced: upstreamSynced,
+      upstream_error: upstreamError,
+      max_per_slot: MAX_FRAMES_PER_SLOT,
+      frames: r.rows
+    });
   }
-  const upFrames = upRes.ok ? await fetchUpstreamFrames(key) : null;
-  const r = pool
-    ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key])
-    : { rows: upFrames || [{ ...frameItem, id: upstreamId }] };
 
   res.status(201).json({
     ok: true,
     id: upstreamId,
-    upstream_synced: Boolean(upRes.ok),
-    upstream_error: upRes.ok ? undefined : upRes.error,
+    upstream_synced: upstreamSynced,
     max_per_slot: MAX_FRAMES_PER_SLOT,
-    frames: r.rows
+    frames: [{ ...frameItem, id: upstreamId }]
   });
 });
 
@@ -689,8 +735,11 @@ app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res
   const frameId = String(req.params.frameId || '');
   const upRes = await deleteUpstreamFrame(key, frameId);
   if (pool) await pool.query('DELETE FROM photobooth_frames WHERE username = $1 AND id = $2', [key, frameId]);
-  const r = pool ? await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key]) : { rows: [] };
-  res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames: r.rows });
+  const upFramesAfter = await fetchUpstreamFrames(key);
+  const frames = Array.isArray(upFramesAfter)
+    ? (pool ? await syncFramesDbWithUpstream(key, upFramesAfter) : upFramesAfter)
+    : (pool ? (await pool.query(`SELECT id, username, name, slot_count, image_data, source, created_at FROM photobooth_frames WHERE username = $1 ORDER BY created_at DESC LIMIT 60`, [key])).rows : []);
+  res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames });
 });
 
 app.get('/api/dns/:username/:token.mobileconfig', async (req, res) => {
@@ -751,7 +800,6 @@ app.put('/api/accounts/:username/bonus-apps/:app', async (req, res) => {
   const appKey = String(req.params.app || '').toLowerCase();
   if (!BONUS_APP_KEYS.includes(appKey)) return res.status(400).json({ error: 'App không hợp lệ.' });
   const enabled = Boolean(req.body?.enabled);
-
   if (UPSTREAM_API_BASE && UPSTREAM_API_KEY) {
     const upUrl = buildUpstreamUrl(`${UPSTREAM_BONUS_APPS_PATH}/{app}`, key, { app: appKey });
     const up = await fetchUpstreamJson(upUrl, { method: 'PUT', body: JSON.stringify({ enabled }) });
@@ -763,7 +811,6 @@ app.put('/api/accounts/:username/bonus-apps/:app', async (req, res) => {
       });
     }
   }
-
   const acc = await ensureAccount(key);
   const nextApps = { ...(acc.bonus_apps || {}), [appKey]: { enabled } };
   if (pool) await pool.query('UPDATE accounts SET bonus_apps = $1::jsonb WHERE username = $2', [JSON.stringify(nextApps), key]);

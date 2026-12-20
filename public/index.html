@@ -468,7 +468,6 @@
 
       setTab(savedTab, false);
       selectCustomSection(savedSection, false);
-      // Luôn reset về 2 ảnh mỗi lần reload theo yêu cầu
       selectPbSlot(2);
 
       if (!isIdle && savedUser && savedPin) {
@@ -616,9 +615,15 @@
             ctx.drawImage(img, 0, 0, w, h);
             const { data } = ctx.getImageData(0, 0, w, h);
             const mask = new Uint8Array(w * h);
+            let transparentPixels = 0;
             for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-              if (data[i + 3] < 35) mask[p] = 1;
+              if (data[i + 3] < 35) {
+                mask[p] = 1;
+                transparentPixels++;
+              }
             }
+            if (transparentPixels < w * h * 0.05) return resolve(0);
+
             const visited = new Uint8Array(w * h);
             let slots = 0;
             const minArea = Math.floor(w * h * 0.04);
@@ -635,14 +640,19 @@
               }
               if (area >= minArea) slots++;
             }
-            resolve(Math.min(4, Math.max(1, slots || 1)));
+            resolve(Math.min(4, slots));
           } catch {
-            resolve(null);
+            resolve(0);
           }
         };
-        img.onerror = () => resolve(null);
+        img.onerror = () => resolve(0);
         img.src = dataUrl;
       });
+    }
+
+    function rejectInvalidPbFile(msg = 'không hợp lệ, vui lòng chọn ảnh/tệp khác') {
+      clearPbSelectedFile();
+      toast(msg);
     }
 
     function prepareFrameDataUrl(src, maxSide = 900) {
@@ -678,21 +688,25 @@
         btn.classList.add('hidden');
         return false;
       }
-      wrap.classList.remove('hidden');
-      document.getElementById('pbPreviewImg').src = pbDraftImage;
+
+      if (pbDetectedSlots === 0) {
+        rejectInvalidPbFile('không hợp lệ, vui lòng chọn ảnh/tệp khác');
+        return false;
+      }
 
       if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
         box.textContent = 'không hợp lệ, vui lòng chọn đúng số ô ảnh';
         box.classList.remove('hidden');
+        wrap.classList.add('hidden');
         btn.classList.add('hidden');
-        document.getElementById('pbPreviewCaption').textContent = 'không hợp lệ, vui lòng chọn đúng số ô ảnh';
         return false;
       }
+
       box.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      document.getElementById('pbPreviewImg').src = pbDraftImage;
+      document.getElementById('pbPreviewCaption').textContent = 'bản xem trước khung Photobooth';
       btn.classList.remove('hidden');
-      document.getElementById('pbPreviewCaption').textContent = pbDetectedSlots
-        ? `Khớp ${pbSlotCount} ô ảnh • Sẵn sàng tạo`
-        : 'bản xem trước khung Photobooth';
       return true;
     }
 
@@ -712,7 +726,12 @@
       setPbPreview(m ? `https://drive.google.com/uc?export=view&id=${m[1]}` : link.trim(), 'Google Drive link', 'drive');
     }
     function handlePbFileChange(ev) {
-      const file = ev.target.files?.[0]; if (!file) return;
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
+      if (!isPng) {
+        return rejectInvalidPbFile('không hợp lệ, vui lòng chọn ảnh/tệp khác');
+      }
       const reader = new FileReader();
       reader.onload = () => setPbPreview(String(reader.result || ''), file.name, 'file');
       reader.readAsDataURL(file);
@@ -720,12 +739,10 @@
     async function setPbPreview(src, label, source) {
       pbDraftImage = src; pbDraftSource = source; pbDetectedSlots = null;
       document.getElementById('pbFileStatus').textContent = label;
-      updatePbSlotValidationUI();
       const detected = await detectTransparentSlots(src);
-      if (pbDraftImage === src) {
-        pbDetectedSlots = detected;
-        updatePbSlotValidationUI();
-      }
+      if (pbDraftImage !== src) return;
+      pbDetectedSlots = detected;
+      updatePbSlotValidationUI();
     }
     function clearPbSelectedFile() {
       pbDraftImage = ''; pbDetectedSlots = null;
@@ -767,7 +784,6 @@
       if (r.ok && Array.isArray(r.data?.frames)) {
         const local = loadPbFramesLocal();
         const serverFrames = r.data.frames;
-        // Nếu bot đã có khung nhưng server trả rỗng do cache/độ trễ thì giữ local để không tụt về 0
         const merged = serverFrames.length ? serverFrames : local;
         savePbFramesLocal(merged);
         if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
@@ -779,11 +795,7 @@
     async function confirmCreatePbFrame() {
       if (pbCreating) return;
       if (!pbDraftImage) return toast('Chọn ảnh khung trước');
-
-      if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
-        updatePbSlotValidationUI();
-        return toast('không hợp lệ, vui lòng chọn đúng số ô ảnh');
-      }
+      if (!updatePbSlotValidationUI()) return;
 
       const currentFrames = loadPbFramesLocal();
       const slotUsed = currentFrames.filter(f => Number(f.slot_count) === pbSlotCount).length;
@@ -808,41 +820,42 @@
       btn.textContent = '⏳ Đang tạo khung...';
       toast('⏳ Đang tạo khung trên bot...');
 
-      if (!verifiedUser) {
-        savePbFramesLocal([item, ...currentFrames]);
+      try {
+        if (!verifiedUser) {
+          savePbFramesLocal([item, ...currentFrames]);
+          toast(`Tạo khung "${name}" thành công ✅`);
+          return;
+        }
+
+        const u = normalizeUserKey(verifiedUser);
+        const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/photobooth-frames`, {
+          method: 'POST',
+          body: JSON.stringify(item)
+        }, null, 30000);
+
+        if (!r.ok) {
+          toast(`❌ Tạo khung thất bại (${r.status || 'ERR'}): ${r.data?.error || 'Không rõ lỗi'}`);
+          return;
+        }
+
+        const serverFrames = Array.isArray(r.data?.frames) ? r.data.frames : [];
+        const createdItem = { ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source };
+        const nextFrames = serverFrames.length
+          ? serverFrames
+          : [createdItem, ...currentFrames.filter(f => String(f.id) !== createdItem.id)];
+
+        savePbFramesLocal(nextFrames);
+        if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
+
+        if (r.data?.upstream_synced) {
+          toast(`Tạo khung "${name}" thành công (Web + Bot) ✅`);
+        } else {
+          toast(`Tạo khung "${name}" thành công trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
+        }
+      } finally {
         pbCreating = false;
         btn.disabled = false;
         btn.textContent = '✅ Xác nhận tạo khung';
-        return toast(`Tạo khung "${name}" thành công ✅`);
-      }
-
-      const u = normalizeUserKey(verifiedUser);
-      const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/photobooth-frames`, {
-        method: 'POST',
-        body: JSON.stringify(item)
-      }, null, 30000);
-
-      pbCreating = false;
-      btn.disabled = false;
-      btn.textContent = '✅ Xác nhận tạo khung';
-
-      if (!r.ok) {
-        return toast(`❌ Tạo khung thất bại (${r.status || 'ERR'}): ${r.data?.error || 'Không rõ lỗi'}`);
-      }
-
-      const serverFrames = Array.isArray(r.data?.frames) ? r.data.frames : [];
-      const createdItem = { ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source };
-      const nextFrames = serverFrames.length
-        ? serverFrames
-        : [createdItem, ...currentFrames.filter(f => String(f.id) !== createdItem.id)];
-
-      savePbFramesLocal(nextFrames);
-      if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
-
-      if (r.data?.upstream_synced) {
-        toast(`Tạo khung "${name}" thành công (Web + Bot) ✅`);
-      } else {
-        toast(`Tạo khung "${name}" thành công trên web (bot: ${r.data?.upstream_error || 'đang đồng bộ'})`);
       }
     }
 

@@ -101,6 +101,7 @@
     .btn-xmas-red { width: 100%; border: none; border-radius: 14px; padding: 12px 10px; font-size: 13.5px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ef4444, #b91c1c); cursor: pointer; }
     .btn-ghost { width: 100%; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 13px; padding: 10px; font-size: 13px; font-weight: 700; color: #e2e8f0; background: rgba(255, 255, 255, 0.06); cursor: pointer; }
     .btn-danger { border: 1px solid rgba(251, 113, 133, 0.45); border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; color: #fecdd3; background: rgba(251, 113, 133, 0.18); cursor: pointer; }
+    .btn-danger:disabled, .btn-success:disabled { opacity: 0.6; cursor: not-allowed; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .btn-enable-all { border: 1px solid rgba(253, 230, 138, 0.9); border-radius: 13px; padding: 8px 12px; font-size: 12px; font-weight: 900; color: #06281e; background: linear-gradient(135deg, #fde047, #34d399); cursor: pointer; white-space: nowrap; }
     .acc-banner { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(74, 222, 128, 0.38); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; font-size: 12.5px; color: #dcfce7; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -136,7 +137,7 @@
     .slot-btn { border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(7, 19, 36, 0.6); color: #94a3b8; border-radius: 13px; padding: 10px 6px; font-size: 12px; font-weight: 700; cursor: pointer; opacity: 0.82; line-height: 1.25; }
     .slot-btn small { display: block; font-size: 10.5px; opacity: 0.88; margin-top: 2px; }
     .slot-btn.is-active { background: linear-gradient(135deg, #fde047, #f59e0b); color: #0f172a; border-color: #fef08a; font-weight: 900; opacity: 1; transform: translateY(-2px) scale(1.02); box-shadow: 0 8px 20px rgba(251, 191, 36, 0.45); }
-    .pb-invalid-text { color: #fecdd3; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+    .pb-warn-box { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(251, 113, 133, 0.55); color: #fecdd3; border-radius: 13px; padding: 10px 12px; font-size: 12.5px; font-weight: 700; margin-bottom: 10px; }
     .file-status-note { font-size: 12px; color: #9fb3c8; margin: 4px 0 10px; }
     .pb-preview-wrap { position: relative; border-radius: 18px; padding: 14px; background: linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%); background-size: 18px 18px; background-position: 0 0, 0 9px, 9px -9px, -9px 0; border: 1px solid rgba(251, 191, 36, 0.35); margin-bottom: 12px; text-align: center; }
     .pb-clear-btn { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(15, 23, 42, 0.85); color: #fecdd3; font-size: 15px; font-weight: 900; cursor: pointer; }
@@ -287,13 +288,14 @@
             <button type="button" class="slot-btn" data-slots="3" onclick="selectPbSlot(3)">3 ảnh<small id="slotMini3">0/10</small></button>
             <button type="button" class="slot-btn" data-slots="4" onclick="selectPbSlot(4)">4 ảnh<small id="slotMini4">0/10</small></button>
           </div>
+          <div class="pb-warn-box hidden" id="pbSlotMismatchBox"></div>
           <div class="field-label">Chọn file ảnh khung (PNG có nền/ô ảnh trong suốt)</div>
           <input type="file" id="pbFileInput" accept="image/png,image/*" class="hidden" onchange="handlePbFileChange(event)" />
           <div class="file-status-note" id="pbFileStatus">Không có tệp nào được chọn</div>
           <div class="pb-preview-wrap hidden" id="pbPreviewWrap">
             <button type="button" class="pb-clear-btn" onclick="clearPbSelectedFile()">×</button>
             <img id="pbPreviewImg" class="pb-preview-img" alt="Bản xem trước khung Photobooth" />
-            <div class="pb-preview-caption">bản xem trước khung Photobooth</div>
+            <div class="pb-preview-caption" id="pbPreviewCaption">bản xem trước khung Photobooth</div>
           </div>
           <button type="button" class="btn-success hidden" id="btnConfirmCreateFrame" style="margin-bottom:10px;" onclick="confirmCreatePbFrame()">✅ Xác nhận tạo khung</button>
           <div class="pb-action-grid">
@@ -332,7 +334,7 @@
       <div id="adminArea" class="hidden">
         <div class="acc-banner"><span>Đã đăng nhập <b>Admin</b></span><button type="button" class="btn-ghost" style="width:auto;padding:5px 10px;margin:0;font-size:11.5px;" onclick="adminLogout()">Đăng xuất</button></div>
         <div class="panel">
-          <div class="panel-head"><div class="panel-title">💰 Ví API & Số Dư</div><button type="button" class="btn-ghost" style="width:auto;padding:6px 12px;" onclick="adminLoadMe()">Kiểm tra</button></div>
+          <div class="panel-head"><div class="panel-title">💰 Ví API & Số Dư</div><button type="button" class="btn-ghost" style="width:auto;padding:6px 12px;" onclick="adminLoadMe(true)">Kiểm tra</button></div>
           <div id="adminWalletCards" class="hidden"></div>
         </div>
         <div class="panel"><div class="panel-title" style="margin-bottom:6px;">📥 Chờ Xác Nhận CK</div><button type="button" class="btn-ghost" style="margin-bottom:8px;" onclick="adminLoadPending()">Tải danh sách chờ</button><div id="pendingList"></div></div>
@@ -427,7 +429,9 @@
     let selectedPlanId = '', currentSessionId = '', currentDnsUrl = '', currentGuideUrl = '';
     let verifiedUser = '', verifiedPin = '', adminPass = '';
     let selectedPalette = PALETTE_19[0], noteSnowEnabled = true, globalSnowEnabled = true, pendingRemoveIndex = -1;
-    let pbSlotCount = 2, pbDraftImage = '', pbDraftSource = 'file';
+    let pbSlotCount = 2, pbDraftImage = '', pbDraftSource = 'file', pbDetectedSlots = null;
+    let pbCreating = false;
+    const pbDeletingIds = new Set();
     let toastTimer = null;
 
     function touchActivity() { sessionStorage.setItem('locket_last_active', String(Date.now())); }
@@ -475,11 +479,11 @@
 
       if (!isIdle && savedAdmin) {
         adminPass = savedAdmin;
-        showAdminArea(true);
+        showAdminArea(true, savedTab === 'admin');
       } else if (savedTab === 'admin') {
         adminPass = '';
         sessionStorage.removeItem('admin_pass');
-        showAdminArea(false);
+        showAdminArea(false, false);
       }
       touchActivity();
     })();
@@ -489,7 +493,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
     }
 
     function setTab(t, persist = true) {
@@ -498,6 +502,7 @@
         document.getElementById('btnTab' + k[0].toUpperCase() + k.slice(1)).classList.toggle('active', k === t);
       });
       if (persist) saveNavState(t, sessionStorage.getItem('locket_section') || 'notes');
+      if (t === 'admin' && adminPass) adminLoadMe(false);
     }
 
     function selectCustomSection(s, persist = true) {
@@ -515,14 +520,24 @@
     function loadVaultNotes() { try { return JSON.parse(sessionStorage.getItem(getVaultKey()) || '[]'); } catch { return []; } }
     function saveVaultNotes(arr) { sessionStorage.setItem(getVaultKey(), JSON.stringify(arr.slice(0, 20))); document.getElementById('savedCountLabel').textContent = String(arr.length); }
 
-    async function callApi(url, options = {}, overridePin = null) {
+    async function callApi(url, options = {}, overridePin = null, timeoutMs = 15000) {
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       const pinToUse = overridePin !== null ? overridePin : verifiedPin;
       if (pinToUse) headers['x-user-pin'] = pinToUse;
       if (adminPass) headers['x-admin-pass'] = adminPass;
-      const res = await fetch(url, { ...options, headers });
-      const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, status: res.status, data };
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, headers, signal: controller.signal });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      } catch (err) {
+        const msg = err?.name === 'AbortError' ? 'Hết thời gian chờ phản hồi (timeout)' : (err?.message || 'Lỗi mạng');
+        return { ok: false, status: 0, data: { error: msg } };
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function addNoteToVault() {
@@ -587,9 +602,102 @@
       toast('Đã gỡ note');
     }
 
+    function detectTransparentSlots(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const w = 128, h = 128;
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const { data } = ctx.getImageData(0, 0, w, h);
+            const mask = new Uint8Array(w * h);
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+              if (data[i + 3] < 35) mask[p] = 1;
+            }
+            const visited = new Uint8Array(w * h);
+            let slots = 0;
+            const minArea = Math.floor(w * h * 0.04);
+            for (let i = 0; i < mask.length; i++) {
+              if (!mask[i] || visited[i]) continue;
+              const q = [i]; visited[i] = 1; let area = 0;
+              while (q.length) {
+                const cur = q.pop(); area++;
+                const x = cur % w, y = (cur - x) / w;
+                if (y > 0 && mask[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; q.push(cur - w); }
+                if (y < h - 1 && mask[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; q.push(cur + w); }
+                if (x > 0 && mask[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
+                if (x < w - 1 && mask[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
+              }
+              if (area >= minArea) slots++;
+            }
+            resolve(Math.min(4, Math.max(1, slots || 1)));
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+    }
+
+    function prepareFrameDataUrl(src, maxSide = 1080) {
+      return new Promise((resolve) => {
+        if (!src.startsWith('data:image/')) return resolve(src);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL('image/png'));
+          } catch {
+            resolve(src);
+          }
+        };
+        img.onerror = () => resolve(src);
+        img.src = src;
+      });
+    }
+
+    function updatePbSlotValidationUI() {
+      const box = document.getElementById('pbSlotMismatchBox');
+      const wrap = document.getElementById('pbPreviewWrap');
+      const btn = document.getElementById('btnConfirmCreateFrame');
+      if (!pbDraftImage) {
+        box.classList.add('hidden');
+        wrap.classList.add('hidden');
+        btn.classList.add('hidden');
+        return false;
+      }
+      wrap.classList.remove('hidden');
+      document.getElementById('pbPreviewImg').src = pbDraftImage;
+
+      if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
+        box.textContent = `Ảnh này có ${pbDetectedSlots} ô trong suốt, không khớp với lựa chọn ${pbSlotCount} ảnh. Hãy chọn đúng "${pbDetectedSlots} ảnh" hoặc đổi ảnh khác.`;
+        box.classList.remove('hidden');
+        btn.classList.add('hidden');
+        document.getElementById('pbPreviewCaption').textContent = `Phát hiện ${pbDetectedSlots} ô ảnh (đang chọn ${pbSlotCount} ảnh)`;
+        return false;
+      }
+      box.classList.add('hidden');
+      btn.classList.remove('hidden');
+      document.getElementById('pbPreviewCaption').textContent = pbDetectedSlots
+        ? `Khớp ${pbSlotCount} ô ảnh • Sẵn sàng tạo`
+        : 'bản xem trước khung Photobooth';
+      return true;
+    }
+
     function selectPbSlot(count) {
       pbSlotCount = count;
       document.querySelectorAll('#pbSlotGrid .slot-btn').forEach(b => b.classList.toggle('is-active', Number(b.dataset.slots) === count));
+      updatePbSlotValidationUI();
       touchActivity();
     }
     function togglePbUploadPicker() { document.getElementById('pbSourcePicker').classList.toggle('hidden'); }
@@ -607,19 +715,23 @@
       reader.onload = () => setPbPreview(String(reader.result || ''), file.name, 'file');
       reader.readAsDataURL(file);
     }
-    function setPbPreview(src, label, source) {
-      pbDraftImage = src; pbDraftSource = source;
+    async function setPbPreview(src, label, source) {
+      pbDraftImage = src; pbDraftSource = source; pbDetectedSlots = null;
       document.getElementById('pbFileStatus').textContent = label;
-      document.getElementById('pbPreviewImg').src = src;
-      document.getElementById('pbPreviewWrap').classList.remove('hidden');
-      document.getElementById('btnConfirmCreateFrame').classList.remove('hidden');
+      updatePbSlotValidationUI();
+      const detected = await detectTransparentSlots(src);
+      if (pbDraftImage === src) {
+        pbDetectedSlots = detected;
+        updatePbSlotValidationUI();
+      }
     }
     function clearPbSelectedFile() {
-      pbDraftImage = '';
+      pbDraftImage = ''; pbDetectedSlots = null;
       document.getElementById('pbFileInput').value = '';
       document.getElementById('pbPreviewImg').src = '';
       document.getElementById('pbPreviewWrap').classList.add('hidden');
       document.getElementById('btnConfirmCreateFrame').classList.add('hidden');
+      document.getElementById('pbSlotMismatchBox').classList.add('hidden');
       document.getElementById('pbFileStatus').textContent = 'Không có tệp nào được chọn';
     }
     function getPbStorageKey() { return `locket_pb_frames_${normalizeUserKey(verifiedUser) || 'guest'}`; }
@@ -650,33 +762,83 @@
     async function refreshPbFramesFromServer() {
       if (!verifiedUser) return updatePbCounters(loadPbFramesLocal());
       const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`);
-      if (r.ok && Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
-      else updatePbCounters(loadPbFramesLocal());
+      if (r.ok && Array.isArray(r.data?.frames)) {
+        savePbFramesLocal(r.data.frames);
+        if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
+      } else {
+        updatePbCounters(loadPbFramesLocal());
+      }
     }
 
     async function confirmCreatePbFrame() {
+      if (pbCreating) return;
       if (!pbDraftImage) return toast('Chọn ảnh khung trước');
+
+      if (pbDetectedSlots !== null && pbDetectedSlots !== pbSlotCount) {
+        updatePbSlotValidationUI();
+        return toast(`Ảnh có ${pbDetectedSlots} ô, hãy chọn đúng ${pbDetectedSlots} ảnh`);
+      }
+
       const currentFrames = loadPbFramesLocal();
       const slotUsed = currentFrames.filter(f => Number(f.slot_count) === pbSlotCount).length;
       if (slotUsed >= MAX_FRAMES_PER_SLOT) {
         return toast(`Ô ${pbSlotCount} ảnh đã đủ ${MAX_FRAMES_PER_SLOT}/${MAX_FRAMES_PER_SLOT} khung`);
       }
+
       const name = (document.getElementById('pbFrameName').value || 'Khung ảnh custom').trim().slice(0, 32) || 'Khung ảnh custom';
-      const item = { id: `pb_${Date.now()}`, name, slot_count: pbSlotCount, image_data: pbDraftImage, source: pbDraftSource, created_at: Date.now() };
-      toast('Đang tạo khung trên bot...');
-      if (verifiedUser) {
-        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames`, { method: 'POST', body: JSON.stringify(item) });
-        if (!r.ok) return toast(r.data?.error || 'Tạo khung thất bại');
-        if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
-        else savePbFramesLocal([item, ...currentFrames]);
+      const optimizedImage = await prepareFrameDataUrl(pbDraftImage, 1080);
+      const item = {
+        id: `pb_${Date.now()}`,
+        name,
+        slot_count: pbSlotCount,
+        image_data: optimizedImage,
+        source: pbDraftSource,
+        created_at: Date.now()
+      };
+
+      pbCreating = true;
+      const btn = document.getElementById('btnConfirmCreateFrame');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang tạo khung...';
+      toast('⏳ Đang tạo khung trên bot...');
+
+      if (!verifiedUser) {
+        savePbFramesLocal([item, ...currentFrames]);
         clearPbSelectedFile();
-        await refreshPbFramesFromServer();
-        toast(r.data?.upstream_synced ? `Tạo khung "${name}" thành công ✅` : `Đã tạo khung (lỗi bot: ${r.data?.upstream_error || 'sync'})`);
-        return;
+        pbCreating = false;
+        btn.disabled = false;
+        btn.textContent = '✅ Xác nhận tạo khung';
+        return toast(`Đã tạo khung "${name}" thành công ✅`);
       }
-      savePbFramesLocal([item, ...currentFrames]);
+
+      const u = normalizeUserKey(verifiedUser);
+      const r = await callApi(`/api/accounts/${encodeURIComponent(u)}/photobooth-frames`, {
+        method: 'POST',
+        body: JSON.stringify(item)
+      }, null, 25000);
+
+      pbCreating = false;
+      btn.disabled = false;
+      btn.textContent = '✅ Xác nhận tạo khung';
+
+      if (!r.ok) {
+        return toast(`❌ Tạo khung thất bại (${r.status || 'ERR'}): ${r.data?.error || 'Không rõ lỗi'}`);
+      }
+
+      const serverFrames = Array.isArray(r.data?.frames) ? r.data.frames : [];
+      const nextFrames = serverFrames.length
+        ? serverFrames
+        : [{ ...item, id: String(r.data?.id || item.id), source: r.data?.upstream_synced ? 'bot' : item.source }, ...currentFrames];
+
+      savePbFramesLocal(nextFrames);
       clearPbSelectedFile();
-      toast(`Tạo khung "${name}" thành công ✅`);
+      if (document.getElementById('pbFramesModal').classList.contains('show')) renderPbFramesList();
+
+      if (r.data?.upstream_synced) {
+        toast(`✅ Tạo khung "${name}" thành công & đồng bộ bot`);
+      } else {
+        toast(`⚠️ Đã tạo khung "${name}" trên web (bot lỗi: ${r.data?.upstream_error || 'chưa sync'})`);
+      }
     }
 
     async function openPbFramesModal() {
@@ -692,23 +854,37 @@
       const wrap = document.getElementById('pbFramesList');
       wrap.innerHTML = frames.length ? '' : '<div class="panel-sub">Chưa có khung nào.</div>';
       frames.forEach(f => {
+        const busy = pbDeletingIds.has(String(f.id));
         const row = document.createElement('div'); row.className = 'pb-frame-row';
-        row.innerHTML = `<div><b>${f.name}</b><div style="font-size:11.5px;color:#fbbf24;">${f.slot_count} ảnh</div></div><button type="button" class="btn-danger" onclick="deletePbFrame('${f.id}')">Gỡ</button>`;
+        row.innerHTML = `<div><b>${f.name}</b><div style="font-size:11.5px;color:#fbbf24;">${f.slot_count} ảnh</div></div><button type="button" class="btn-danger" ${busy ? 'disabled' : ''} onclick="deletePbFrame('${f.id}')">${busy ? 'Đang gỡ...' : 'Gỡ'}</button>`;
         wrap.appendChild(row);
       });
     }
     async function deletePbFrame(frameId) {
-      toast('Đang gỡ khung...');
-      if (verifiedUser) {
-        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames/${encodeURIComponent(frameId)}`, { method: 'DELETE' });
-        if (!r.ok) return toast(r.data?.error || 'Gỡ thất bại');
-        if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
-        else savePbFramesLocal(loadPbFramesLocal().filter(f => f.id !== frameId));
-      } else {
-        savePbFramesLocal(loadPbFramesLocal().filter(f => f.id !== frameId));
-      }
+      const idStr = String(frameId);
+      if (pbDeletingIds.has(idStr)) return;
+      pbDeletingIds.add(idStr);
+      const prevFrames = loadPbFramesLocal();
+      savePbFramesLocal(prevFrames.filter(f => String(f.id) !== idStr));
       renderPbFramesList();
-      toast('Đã gỡ khung ✅');
+      toast('⏳ Đang gỡ khung trên bot...');
+
+      if (verifiedUser) {
+        const r = await callApi(`/api/accounts/${encodeURIComponent(normalizeUserKey(verifiedUser))}/photobooth-frames/${encodeURIComponent(idStr)}`, { method: 'DELETE' });
+        pbDeletingIds.delete(idStr);
+        if (!r.ok) {
+          savePbFramesLocal(prevFrames);
+          renderPbFramesList();
+          return toast(`❌ Gỡ thất bại (${r.status || 'ERR'}): ${r.data?.error || 'Không rõ lỗi'}`);
+        }
+        if (Array.isArray(r.data?.frames)) savePbFramesLocal(r.data.frames);
+        renderPbFramesList();
+        toast(r.data?.upstream_synced ? '✅ Đã gỡ khung trên bot & app' : `⚠️ Đã gỡ trên web (bot lỗi: ${r.data?.upstream_error || 'chưa sync'})`);
+        return;
+      }
+      pbDeletingIds.delete(idStr);
+      renderPbFramesList();
+      toast('✅ Đã gỡ khung thành công');
     }
 
     function unlockCustomArea(u, p) {
@@ -837,10 +1013,14 @@
       document.getElementById('modalOrderCode').textContent = `Mã đơn: ${r.data.order_code}`; document.getElementById('modalPinBadge').textContent = `Mã PIN: ${r.data.pin}`; document.getElementById('activatedModal').classList.add('show');
     }
 
-    function showAdminArea(logged) { document.getElementById('adminLoginCard').classList.toggle('hidden', logged); document.getElementById('adminArea').classList.toggle('hidden', !logged); if (logged) { adminLoadMe(); adminLoadPins(); adminLoadPending(); } }
-    async function adminLogin() { adminPass = document.getElementById('adminPassInput').value.trim(); const r = await callApi('/api/admin/pins'); if (!r.ok) { adminPass = ''; return toast('Sai mật khẩu'); } sessionStorage.setItem('admin_pass', adminPass); touchActivity(); showAdminArea(true); }
-    function adminLogout() { adminPass = ''; sessionStorage.removeItem('admin_pass'); showAdminArea(false); }
-    async function adminLoadMe() {
+    function showAdminArea(logged, notify = false) {
+      document.getElementById('adminLoginCard').classList.toggle('hidden', logged);
+      document.getElementById('adminArea').classList.toggle('hidden', !logged);
+      if (logged) { adminLoadMe(notify); adminLoadPins(); adminLoadPending(); }
+    }
+    async function adminLogin() { adminPass = document.getElementById('adminPassInput').value.trim(); const r = await callApi('/api/admin/pins'); if (!r.ok) { adminPass = ''; return toast('Sai mật khẩu'); } sessionStorage.setItem('admin_pass', adminPass); touchActivity(); showAdminArea(true, true); }
+    function adminLogout() { adminPass = ''; sessionStorage.removeItem('admin_pass'); showAdminArea(false, false); }
+    async function adminLoadMe(notify = true) {
       const r = await callApi('/api/admin/me');
       const el = document.getElementById('adminWalletCards'); el.classList.remove('hidden');
       const w = r.data?.upstream_wallet || {};
@@ -848,7 +1028,7 @@
       const realBal = Number(w.real_balance ?? 0).toLocaleString('vi-VN');
       const bonusBal = Number(w.bonus_balance ?? 0).toLocaleString('vi-VN');
       el.innerHTML = `<div class="wallet-cards"><div class="wallet-box"><div class="wallet-val">${bal}đ</div><div class="wallet-lbl">Số dư ví</div></div><div class="wallet-box"><div class="wallet-val">${realBal}đ</div><div class="wallet-lbl">Số dư thực</div></div><div class="wallet-box"><div class="wallet-val">${bonusBal}đ</div><div class="wallet-lbl">Thưởng</div></div></div><div style="font-size:11.5px;color:#9fb3c8;margin-top:8px;">Key: ${w.token_prefix || '-'} • PIN: ${r.data?.pins ?? 0} • Khung PB: ${r.data?.photobooth_frames ?? 0}</div>`;
-      toast('Đã cập nhật ví API');
+      if (notify) toast('Đã cập nhật ví API');
     }
     async function adminLoadPending() { const r = await callApi('/api/admin/pending'); const w = document.getElementById('pendingList'); w.innerHTML = ''; Object.values(r.data || {}).forEach(i => { w.innerHTML += `<div class="list-row"><span>@${i.username} • ${i.memo}</span><button type="button" class="mini-toggle on" onclick="adminApprovePending('${i.session_id}')">Duyệt</button></div>`; }); }
     async function adminApprovePending(sid) { await callApi(`/api/admin/pending/${encodeURIComponent(sid)}/approve`, { method: 'POST' }); adminLoadPending(); adminLoadPins(); }

@@ -17,9 +17,8 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 const GUIDE_VIDEO_URL = process.env.GUIDE_VIDEO_URL || '';
 const DATABASE_URL = process.env.DATABASE_URL || '';
-const DNS_DOH_URL = process.env.DNS_DOH_URL || 'https://dns.adguard-dns.com/dns-query';
 
-// Chuẩn API v1.4
+// Chuẩn API v1.4 + endpoint DNS của bot gốc
 const UPSTREAM_API_BASE = (process.env.UPSTREAM_API_BASE || 'https://caidat.xyz/api/v1').replace(/\/+$/, '');
 const UPSTREAM_API_KEY = process.env.UPSTREAM_API_KEY || '';
 const UPSTREAM_NOTES_PATH = process.env.UPSTREAM_NOTES_PATH || '/accounts/{username}/notes';
@@ -30,6 +29,8 @@ const UPSTREAM_PIN_DELETE_PATH = process.env.UPSTREAM_PIN_DELETE_PATH || '/accou
 const UPSTREAM_WALLET_PATH = process.env.UPSTREAM_WALLET_PATH || '/me';
 const UPSTREAM_FRAMES_PATH = process.env.UPSTREAM_FRAMES_PATH || '/accounts/{username}/frames';
 const UPSTREAM_BONUS_APPS_PATH = process.env.UPSTREAM_BONUS_APPS_PATH || '/accounts/{username}/bonus-apps';
+const UPSTREAM_DNS_PATH = process.env.UPSTREAM_DNS_PATH || '/accounts/{username}/dns';
+const UPSTREAM_DNS_ROTATE_PATH = process.env.UPSTREAM_DNS_ROTATE_PATH || '/accounts/{username}/dns/rotate';
 
 const BANK_CONFIG = {
   bank_id: process.env.BANK_ID || 'MB',
@@ -162,7 +163,7 @@ function buildUpstreamUrl(template, username, extra = {}) {
   return `${UPSTREAM_API_BASE}${replaced.startsWith('/') ? '' : '/'}${replaced}`;
 }
 
-async function fetchUpstreamJson(url, options = {}) {
+async function fetchUpstreamRaw(url, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -170,18 +171,133 @@ async function fetchUpstreamJson(url, options = {}) {
       ...options,
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
         ...(UPSTREAM_API_KEY ? { Authorization: `Bearer ${UPSTREAM_API_KEY}` } : {}),
         ...(options.headers || {})
       }
     });
     const text = await res.text();
-    let data = null;
-    try { data = JSON.parse(text); } catch { data = { raw: text }; }
-    return { ok: res.ok, status: res.status, data, rawText: text };
+    return { ok: res.ok, status: res.status, text, contentType: res.headers.get('content-type') || '' };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchUpstreamJson(url, options = {}) {
+  const raw = await fetchUpstreamRaw(url, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+  });
+  let data = null;
+  try { data = JSON.parse(raw.text); } catch { data = { raw: raw.text }; }
+  return { ok: raw.ok, status: raw.status, data, rawText: raw.text };
+}
+
+function buildBotMobileConfigXml(username, dohUrl) {
+  const safeUser = escapeXml(username);
+  const safeDoh = escapeXml(dohUrl);
+  const outerUuid = crypto.randomUUID().toUpperCase();
+  const dnsUuid = crypto.randomUUID().toUpperCase();
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>DNSSettings</key>
+      <dict>
+        <key>DNSProtocol</key>
+        <string>HTTPS</string>
+        <key>ServerURL</key>
+        <string>${safeDoh}</string>
+      </dict>
+      <key>PayloadDescription</key>
+      <string>Ho so DNS tu bot cho ${safeUser}</string>
+      <key>PayloadDisplayName</key>
+      <string>Locket Bot DNS (${safeUser})</string>
+      <key>PayloadIdentifier</key>
+      <string>com.locketbot.dns.${safeUser}.settings</string>
+      <key>PayloadType</key>
+      <string>com.apple.dnsSettings.managed</string>
+      <key>PayloadUUID</key>
+      <string>${dnsUuid}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Ho so DNS cap boi bot cho ${safeUser}</string>
+  <key>PayloadDisplayName</key>
+  <string>Locket Bot DNS - ${safeUser}</string>
+  <key>PayloadIdentifier</key>
+  <string>com.locketbot.dns.${safeUser}</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>${outerUuid}</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
+}
+
+async function fetchUpstreamDnsProfile(username, rotate = false) {
+  if (!UPSTREAM_API_BASE || !UPSTREAM_API_KEY) {
+    return { ok: false, error: 'Thiếu UPSTREAM_API_BASE hoặc UPSTREAM_API_KEY trên Render.' };
+  }
+  const tpl = rotate ? UPSTREAM_DNS_ROTATE_PATH : UPSTREAM_DNS_PATH;
+  const url = buildUpstreamUrl(tpl, username);
+  try {
+    const up = await fetchUpstreamRaw(url, { method: rotate ? 'POST' : 'GET' });
+    if (!up.ok) {
+      return { ok: false, status: up.status, error: `Bot trả HTTP ${up.status} tại ${tpl}` };
+    }
+    const trimmed = up.text.trim();
+    if (trimmed.startsWith('<?xml') || trimmed.startsWith('<!DOCTYPE plist') || trimmed.includes('<plist')) {
+      return { ok: true, xml: trimmed, source_url: url };
+    }
+    let json = null;
+    try { json = JSON.parse(trimmed); } catch {}
+    if (json && typeof json === 'object') {
+      const d = json.dns || json.data || json;
+      const xmlBase64 = d.mobileconfig_base64 || d.config_base64 || d.base64;
+      if (typeof xmlBase64 === 'string' && xmlBase64.length > 20) {
+        const decoded = Buffer.from(xmlBase64, 'base64').toString('utf8').trim();
+        if (decoded.includes('<plist')) return { ok: true, xml: decoded, token: d.token, source_url: url };
+      }
+      const rawXml = d.mobileconfig_xml || d.config_xml || d.xml;
+      if (typeof rawXml === 'string' && rawXml.includes('<plist')) {
+        return { ok: true, xml: rawXml.trim(), token: d.token, source_url: url };
+      }
+      const remoteUrl = d.mobileconfig_url || d.profile_url || d.dns_url || d.download_url || d.url;
+      if (typeof remoteUrl === 'string' && /^https?:\/\//i.test(remoteUrl)) {
+        return { ok: true, remote_url: remoteUrl, token: d.token, doh_url: d.doh_url || d.server_url || '', source_url: url };
+      }
+      const dohUrl = d.doh_url || d.server_url || d.dns_server;
+      if (typeof dohUrl === 'string' && /^https?:\/\//i.test(dohUrl)) {
+        return { ok: true, xml: buildBotMobileConfigXml(username, dohUrl), token: d.token, doh_url: dohUrl, source_url: url };
+      }
+    }
+    return { ok: false, error: 'Bot không trả về profile/link/DoH DNS hợp lệ.' };
+  } catch (err) {
+    return { ok: false, error: err?.name === 'AbortError' ? 'Timeout gọi DNS từ bot' : err.message };
+  }
+}
+
+function buildDnsPayload(req, acc, upstreamMeta = null) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+  const baseUrl = `${proto}://${host}`;
+  const token = upstreamMeta?.token || acc.dns_token;
+  return {
+    token,
+    upstream_synced: Boolean(upstreamMeta?.ok),
+    upstream_error: upstreamMeta?.ok ? undefined : upstreamMeta?.error,
+    upstream_mobileconfig_url: upstreamMeta?.remote_url || null,
+    mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${encodeURIComponent(token)}.mobileconfig`
+  };
 }
 
 async function fetchUpstreamWallet() {
@@ -352,7 +468,6 @@ async function deleteUpstreamPinned(key) {
   }
 }
 
-/* Khung Photobooth đồng bộ 2 chiều thật với bot */
 function normalizeUpstreamFrames(raw, username) {
   const list = Array.isArray(raw)
     ? raw
@@ -490,69 +605,6 @@ async function mergeAndPersistNotes(username, upstreamItems = null) {
   return replaceDbNotes(username, merged);
 }
 
-function buildDnsPayload(req, acc) {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
-  const baseUrl = `${proto}://${host}`;
-  return {
-    token: acc.dns_token,
-    mobileconfig_url: `${baseUrl}/api/dns/${encodeURIComponent(acc.username)}/${acc.dns_token}.mobileconfig`
-  };
-}
-
-function buildMobileConfigXml(username) {
-  const safeUser = escapeXml(username);
-  const safeDoh = escapeXml(DNS_DOH_URL);
-  const outerUuid = crypto.randomUUID().toUpperCase();
-  const dnsUuid = crypto.randomUUID().toUpperCase();
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>PayloadContent</key>
-  <array>
-    <dict>
-      <key>DNSSettings</key>
-      <dict>
-        <key>DNSProtocol</key>
-        <string>HTTPS</string>
-        <key>ServerURL</key>
-        <string>${safeDoh}</string>
-      </dict>
-      <key>PayloadDescription</key>
-      <string>Cau hinh DNS DoH cho ${safeUser}</string>
-      <key>PayloadDisplayName</key>
-      <string>Locket Gold DNS (${safeUser})</string>
-      <key>PayloadIdentifier</key>
-      <string>com.locketgold.dns.${safeUser}.settings</string>
-      <key>PayloadType</key>
-      <string>com.apple.dnsSettings.managed</string>
-      <key>PayloadUUID</key>
-      <string>${dnsUuid}</string>
-      <key>PayloadVersion</key>
-      <integer>1</integer>
-      <key>ProhibitDisablement</key>
-      <false/>
-    </dict>
-  </array>
-  <key>PayloadDescription</key>
-  <string>Ho so DNS Locket Gold Studio cho ${safeUser}</string>
-  <key>PayloadDisplayName</key>
-  <string>Locket Gold DNS - ${safeUser}</string>
-  <key>PayloadIdentifier</key>
-  <string>com.locketgold.dns.${safeUser}</string>
-  <key>PayloadRemovalDisallowed</key>
-  <false/>
-  <key>PayloadType</key>
-  <string>Configuration</string>
-  <key>PayloadUUID</key>
-  <string>${outerUuid}</string>
-  <key>PayloadVersion</key>
-  <integer>1</integer>
-</dict>
-</plist>`;
-}
-
 app.get('/api/config', (req, res) => res.json({
   guide_video_url: GUIDE_VIDEO_URL,
   db_enabled: Boolean(pool),
@@ -583,7 +635,8 @@ app.post('/api/trial/activate', async (req, res) => {
   await setPin(key, pin);
   const orderCode = `TRIAL-${crypto.randomInt(100000, 999999)}`;
   if (pool) await pool.query('INSERT INTO orders (order_code, payload) VALUES ($1, $2::jsonb) ON CONFLICT DO NOTHING', [orderCode, JSON.stringify({ order_code: orderCode, username: key, plan_id: 'trial', pin, created_at: Date.now() })]);
-  res.json({ ok: true, order_code: orderCode, username: key, pin, guide_video_url: GUIDE_VIDEO_URL, dns: buildDnsPayload(req, acc) });
+  const upDns = await fetchUpstreamDnsProfile(key, false);
+  res.json({ ok: true, order_code: orderCode, username: key, pin, guide_video_url: GUIDE_VIDEO_URL, dns: buildDnsPayload(req, acc, upDns) });
 });
 
 app.post('/api/checkout/qr', async (req, res) => {
@@ -608,7 +661,8 @@ app.post('/api/checkout/paid', async (req, res) => {
   const acc = await ensureAccount(sess.username);
   const pin = (await getPin(sess.username)) || String(Math.floor(1000 + Math.random() * 9000));
   await setPin(sess.username, pin);
-  res.json({ paid: true, order_code: sess.order_code, username: sess.username, pin, guide_video_url: GUIDE_VIDEO_URL, dns: buildDnsPayload(req, acc) });
+  const upDns = await fetchUpstreamDnsProfile(sess.username, false);
+  res.json({ paid: true, order_code: sess.order_code, username: sess.username, pin, guide_video_url: GUIDE_VIDEO_URL, dns: buildDnsPayload(req, acc, upDns) });
 });
 
 app.get('/api/accounts/:username/notes', async (req, res) => {
@@ -702,7 +756,6 @@ app.delete('/api/accounts/:username/pinned-note', async (req, res) => {
   res.json({ ok: true, upstream_synced: Boolean(up.ok), upstream_error: up.ok ? undefined : up.error, notes: merged });
 });
 
-/* === KHUNG PHOTOBOOTH (ĐỒNG BỘ 2 CHIỀU, TỐI ĐA 10 KHUNG MỖI Ô ẢNH) === */
 app.get('/api/accounts/:username/photobooth-frames', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
@@ -813,41 +866,56 @@ app.delete('/api/accounts/:username/photobooth-frames/:frameId', async (req, res
   res.json({ ok: true, upstream_synced: Boolean(upRes.ok), upstream_error: upRes.ok ? undefined : upRes.error, frames });
 });
 
-/* === HỒ SƠ DNS (.mobileconfig CHUẨN iOS, CÓ PayloadContent) === */
+/* === HỒ SƠ DNS LẤY TỪ BOT GỐC (KHÔNG FALLBACK DNS LẠ) === */
 app.get('/api/dns/:username/:token.mobileconfig', async (req, res) => {
   const key = normalizeUser(req.params.username);
   const token = String(req.params.token || '').trim();
   if (!key || !token) return res.status(400).send('Invalid DNS request');
 
   const acc = await ensureAccount(key);
-  if (pool && acc.dns_token && acc.dns_token !== token) {
-    return res.status(404).send('DNS profile not found');
-  }
-
-  const xml = buildMobileConfigXml(acc.username);
+  const up = await fetchUpstreamDnsProfile(key, false);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-  res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${acc.username}-dns.mobileconfig"`);
-  res.status(200).send(xml);
+
+  if (!up.ok) {
+    return res.status(502).send(`Bot DNS unavailable: ${up.error}`);
+  }
+  if (up.remote_url) {
+    return res.redirect(302, up.remote_url);
+  }
+  if (up.xml) {
+    res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${acc.username}-dns.mobileconfig"`);
+    return res.status(200).send(up.xml);
+  }
+  return res.status(502).send('Bot DNS profile empty');
 });
 
 app.get('/api/accounts/:username/dns', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
+  const acc = await ensureAccount(key);
+  const up = await fetchUpstreamDnsProfile(key, false);
   res.setHeader('Cache-Control', 'no-store');
-  res.json(buildDnsPayload(req, await ensureAccount(key)));
+  if (!up.ok) {
+    return res.status(502).json({ error: up.error, ...buildDnsPayload(req, acc, up) });
+  }
+  res.json(buildDnsPayload(req, acc, up));
 });
 
 app.post('/api/accounts/:username/dns/rotate', async (req, res) => {
   const key = normalizeUser(req.params.username);
   if (!(await authorizeAccount(req, res, key))) return;
-  const token = crypto.randomBytes(6).toString('hex');
-  await ensureAccount(key);
+  const acc = await ensureAccount(key);
+  const up = await fetchUpstreamDnsProfile(key, true);
+  const nextToken = up.token || crypto.randomBytes(6).toString('hex');
   if (pool) {
-    await pool.query('UPDATE accounts SET dns_token = $1 WHERE username = $2', [token, key]);
+    await pool.query('UPDATE accounts SET dns_token = $1 WHERE username = $2', [nextToken, key]);
   }
   res.setHeader('Cache-Control', 'no-store');
-  res.json(buildDnsPayload(req, { username: key, dns_token: token }));
+  if (!up.ok) {
+    return res.status(502).json({ error: up.error, ...buildDnsPayload(req, { ...acc, dns_token: nextToken }, up) });
+  }
+  res.json(buildDnsPayload(req, { ...acc, dns_token: nextToken }, up));
 });
 
 /* === 6 APP TẶNG KÈM (API v1.4) ĐỒNG BỘ THẬT LÊN BOT === */
